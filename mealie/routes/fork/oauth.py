@@ -102,6 +102,7 @@ class ClientRegistration(BaseModel):
     client_name: str | None = None
     redirect_uris: list[str]
     grant_types: list[str] | None = None
+    token_endpoint_auth_method: str | None = None
 
 
 class AuthorizeRequest(BaseModel):
@@ -154,25 +155,34 @@ def register_client(body: ClientRegistration) -> dict:
         raise _oauth_error(400, "invalid_request", "redirect_uris required")
     _store.prune()
     client_id = _gen(16)
-    client_secret = _gen()
+    # Public client (PKCE, no secret) when the caller asks for `none` — which is
+    # what claude.ai's connector registration sends. Access is gated by the
+    # Mealie login at the consent page and bound by PKCE, so a client secret
+    # protects nothing extra here and only forces the user to paste credentials
+    # by hand. Honouring `none` lets registration auto-complete with no
+    # key/secret; confidential stays available on explicit request.
+    is_public = body.token_endpoint_auth_method == "none"
+    client_secret = None if is_public else _gen()
     grant_types = body.grant_types or ["authorization_code", "refresh_token"]
     _store.data["clients"][client_id] = {
         "client_id": client_id,
-        "client_secret_hash": _hash(client_secret),
+        "client_secret_hash": _hash(client_secret) if client_secret else "",
         "client_name": body.client_name,
         "redirect_uris": body.redirect_uris,
         "grant_types": grant_types,
         "created_at": time.time(),
     }
     _store.save()
-    return {
+    resp = {
         "client_id": client_id,
-        "client_secret": client_secret,
         "client_name": body.client_name,
         "redirect_uris": body.redirect_uris,
         "grant_types": grant_types,
-        "token_endpoint_auth_method": "client_secret_post",
+        "token_endpoint_auth_method": "none" if is_public else "client_secret_post",
     }
+    if client_secret:
+        resp["client_secret"] = client_secret
+    return resp
 
 
 @public_router.get("/client/{client_id}")
