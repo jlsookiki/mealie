@@ -24,7 +24,8 @@ import hmac
 import json
 import secrets
 import time
-from base64 import urlsafe_b64encode
+from base64 import b64decode, urlsafe_b64encode
+from urllib.parse import unquote
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -233,6 +234,16 @@ def _delete_api_token(session: Session, token_db_id: Any) -> None:
 @public_router.post("/token")
 async def token_grant(request: Request, session: Session = Depends(generate_session)) -> dict:
     params = await _request_params(request)
+    # claude.ai's current connector authenticates with client_secret_basic:
+    # credentials arrive in the Authorization header, not the form body.
+    auth = request.headers.get("authorization", "")
+    if auth[:6].lower() == "basic ":
+        try:
+            u, _, p = b64decode(auth[6:]).decode().partition(":")
+            params.setdefault("client_id", unquote(u))
+            params.setdefault("client_secret", unquote(p))
+        except Exception:
+            pass
     body = TokenRequest(**{k: params.get(k) for k in TokenRequest.model_fields})
     _store.prune()
     client = _store.data["clients"].get(body.client_id or "")
