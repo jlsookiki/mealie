@@ -1,6 +1,7 @@
 import html
 import json
 import pathlib
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,7 @@ from mealie.core.config import get_app_settings
 from mealie.core.dependencies.dependencies import try_get_current_user
 from mealie.db.db_setup import generate_session
 from mealie.repos.repository_factory import AllRepositories
+from mealie.routes.fork import share_card, share_card_render
 from mealie.routes.spa.manifest import serve_manifest
 from mealie.schema.recipe.recipe import Recipe
 from mealie.schema.user.user import PrivateUser
@@ -131,7 +133,14 @@ def inject_recipe_json(contents: str, schema: dict) -> str:
     return contents.replace("</head>", schema_as_html_tag + "\n</head>", 1)
 
 
-def content_with_meta(group_slug: str, recipe: Recipe) -> str:
+def _summary(text: str | None, limit: int = 200) -> str:
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+
+
+def content_with_meta(group_slug: str, recipe: Recipe, share_token_id: str | None = None) -> str:
     # Inject meta tags
     recipe_url = f"{__app_settings.BASE_URL}/g/{group_slug}/r/{recipe.slug}"
     if recipe.image:
@@ -178,22 +187,44 @@ def content_with_meta(group_slug: str, recipe: Recipe) -> str:
         "nutrition": nutrition,
     }
 
+    description = recipe.description or ""
+    preview_image, page_url = image_url, recipe_url
+    card_tags: list[MetaTag] = []
+    if share_token_id:
+        # A share link previews as the drawn card (photo, name, labels) and names
+        # itself as the canonical URL, so messengers never follow the private one.
+        page_url = f"{__app_settings.BASE_URL}/g/{group_slug}/shared/r/{share_token_id}"
+        preview_image = (
+            f"{__app_settings.BASE_URL}/api/fork/share/{share_token_id}/card.jpg?v={share_card.card_version(recipe)}"
+        )
+        description = _summary(description) or share_card.card_details(recipe)
+        card_tags = [
+            MetaTag(hid="og:image:width", property_name="og:image:width", content=str(share_card_render.WIDTH)),
+            MetaTag(hid="og:image:height", property_name="og:image:height", content=str(share_card_render.HEIGHT)),
+            MetaTag(hid="og:image:type", property_name="og:image:type", content="image/jpeg"),
+            MetaTag(hid="og:image:alt", property_name="og:image:alt", content=recipe.name or ""),
+        ]
+
     meta_tags = [
         MetaTag(hid="og:title", property_name="og:title", content=recipe.name or ""),
-        MetaTag(hid="og:description", property_name="og:description", content=recipe.description or ""),
-        MetaTag(hid="og:image", property_name="og:image", content=image_url),
-        MetaTag(hid="og:url", property_name="og:url", content=recipe_url),
+        MetaTag(hid="og:description", property_name="og:description", content=description),
+        MetaTag(hid="og:image", property_name="og:image", content=preview_image),
+        *card_tags,
+        MetaTag(hid="og:url", property_name="og:url", content=page_url),
         MetaTag(hid="twitter:card", property_name="twitter:card", content="summary_large_image"),
         MetaTag(hid="twitter:title", property_name="twitter:title", content=recipe.name or ""),
-        MetaTag(hid="twitter:description", property_name="twitter:description", content=recipe.description or ""),
-        MetaTag(hid="twitter:image", property_name="twitter:image", content=image_url),
-        MetaTag(hid="twitter:url", property_name="twitter:url", content=recipe_url),
+        MetaTag(hid="twitter:description", property_name="twitter:description", content=description),
+        MetaTag(hid="twitter:image", property_name="twitter:image", content=preview_image),
+        MetaTag(hid="twitter:url", property_name="twitter:url", content=page_url),
     ]
 
     global __contents
     contents = __contents  # make a local copy so we don't modify the global contents
     contents = inject_recipe_json(contents, as_schema_org)
     contents = inject_meta(contents, meta_tags)
+    if recipe.name:
+        title = f"<title>{html.escape(recipe.name)}</title>"
+        contents = re.sub(r"<title>.*?</title>", lambda _: title, contents, count=1, flags=re.DOTALL)
 
     return contents
 
@@ -250,12 +281,11 @@ async def serve_recipe_with_meta(
 
 async def serve_shared_recipe_with_meta(group_slug: str, token_id: str, session: Session = Depends(generate_session)):
     try:
-        public_repos = AllRepositories(session, group_id=None)
-        token_summary = public_repos.recipe_share_tokens.get_one(token_id)
-        if token_summary is None:
+        token = share_card.live_share_token(session, token_id)
+        if token is None:
             raise Exception("Token Not Found")
 
-        return Response(content_with_meta(group_slug, token_summary.recipe), media_type="text/html")
+        return Response(content_with_meta(group_slug, token.recipe, str(token.id)), media_type="text/html")
 
     except Exception:
         return response_404()

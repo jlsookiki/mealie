@@ -1,6 +1,12 @@
 <template>
   <!-- Phone: the photo leads, with glass controls over it and the details as pills below -->
   <div v-if="compact">
+    <RecipeDialogShare
+      v-if="isOwnGroup && shareMounted"
+      v-model="shareOpen"
+      :recipe-id="recipe.id"
+      :name="recipe.name"
+    />
     <div class="recipe-hero">
       <RecipePageInfoCardImage
         :recipe="recipe"
@@ -9,6 +15,7 @@
       />
       <div class="recipe-hero__controls d-print-none">
         <button
+          v-if="canGoBack"
           type="button"
           class="glass-round"
           :aria-label="$t('general.back')"
@@ -79,6 +86,7 @@
         >{{ pill.text }}</span>
       </div>
       <RecipeRating
+        v-if="showRating"
         :key="recipe.slug"
         :model-value="recipe.rating"
         :recipe-id="recipe.id"
@@ -120,6 +128,7 @@
               {{ recipe.name }}
             </v-card-title>
             <RecipeRating
+              v-if="showRating"
               :key="recipe.slug"
               :model-value="recipe.rating"
               :recipe-id="recipe.id"
@@ -186,6 +195,7 @@
 <script setup lang="ts">
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import RecipeRating from "~/components/Domain/Recipe/RecipeRating.vue";
+import RecipeDialogShare from "~/components/Domain/Recipe/RecipeDialogShare.vue";
 import RecipeLastMade from "~/components/Domain/Recipe/RecipeLastMade.vue";
 import RecipeTimeCard from "~/components/Domain/Recipe/RecipeTimeCard.vue";
 import RecipeYield from "~/components/Domain/Recipe/RecipeYield.vue";
@@ -238,7 +248,27 @@ function goBack() {
   router.push(groupSlug ? `/g/${groupSlug}` : "/");
 }
 
+const shareOpen = ref(false);
+// Mounted on first use and kept, so closing it still animates
+const shareMounted = ref(false);
+
+// A visitor on a share link has nothing to go back to: the app behind it needs a sign-in.
+const canGoBack = ref(true);
+onMounted(() => {
+  canGoBack.value = isOwnGroup.value || !!sheet || !!window.history.state?.back;
+});
+
+// Visitors can't rate, so empty stars would only be noise.
+const showRating = computed(() => isOwnGroup.value || !!props.recipe.rating);
+
 async function share() {
+  // Your own recipe page is private; the share sheet hands out a public link instead.
+  if (isOwnGroup.value) {
+    shareMounted.value = true;
+    shareOpen.value = true;
+    return;
+  }
+  // A visitor is already on the public link, so pass that on.
   const url = window.location.href;
   if (navigator.share) {
     try {
@@ -305,6 +335,7 @@ const metaPills = computed(() => {
 }
 
 .recipe-hero__share {
+  margin-left: auto;
   background: rgba(217, 130, 95, 0.55);
 }
 
