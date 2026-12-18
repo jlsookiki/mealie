@@ -14,6 +14,10 @@
         @click.self="$emit('click')"
       >
         <div class="recipe-card__media">
+          <span
+            v-if="chip"
+            class="glass-chip recipe-card__chip"
+          >{{ chip }}</span>
           <RecipeCardImage
             small
             :icon-size="imageHeight"
@@ -121,6 +125,8 @@ interface Props {
   imageHeight?: number;
   /** "photo": image-led card with no description or tag chips, for dense browsing grids. */
   variant?: "default" | "photo";
+  /** Small glass label over the photo, e.g. "Made 4 months ago" or a category. */
+  chip?: string | null;
 }
 const props = withDefaults(defineProps<Props>(), {
   description: null,
@@ -130,6 +136,7 @@ const props = withDefaults(defineProps<Props>(), {
   tags: () => [],
   imageHeight: 200,
   variant: "default",
+  chip: null,
 });
 
 defineEmits<{
@@ -167,7 +174,15 @@ const isPhoto = computed(() => props.variant === "photo");
   transform: translateY(-3px);
 }
 .recipe-card__media {
+  position: relative;
   overflow: hidden;
+}
+.recipe-card__chip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  pointer-events: none;
 }
 .recipe-card__media :deep(.v-img) {
   transition: transform 0.4s ease;

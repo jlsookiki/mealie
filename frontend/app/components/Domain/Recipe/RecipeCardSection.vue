@@ -137,6 +137,7 @@
           >
             <RecipeCard
               variant="photo"
+              :chip="photoChip(recipe)"
               :name="recipe.name!"
               :slug="recipe.slug!"
               :rating="recipe.rating!"
@@ -208,6 +209,7 @@ import RecipeCard from "./RecipeCard.vue";
 import RecipeCardMobile from "./RecipeCardMobile.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useLazyRecipes } from "~/composables/recipes";
+import { madeAgo } from "~/composables/recipes/made-ago";
 import type { Recipe } from "~/lib/api/types/recipe";
 import { useUserSortPreferences } from "~/composables/use-users/preferences";
 import type { RecipeSearchQuery } from "~/lib/api/user/recipes/recipe";
@@ -243,6 +245,11 @@ const emit = defineEmits<{
 }>();
 
 const display = useDisplay();
+
+/** Photo-grid label: when it was last made, else its first category. */
+function photoChip(recipe: Recipe) {
+  return madeAgo(recipe.lastMade) || recipe.recipeCategory?.[0]?.name || null;
+}
 const preferences = useUserSortPreferences();
 
 const EVENTS = {

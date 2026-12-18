@@ -70,7 +70,7 @@
     </v-card>
 
     <RecipeNutritionPanel
-      v-if="!isEditForm"
+      v-if="!isEditForm && !hideNutrition"
       v-model="recipe"
     />
     <RecipeAssets
@@ -93,5 +93,11 @@ import RecipeChips from "@/components/Domain/Recipe/RecipeChips.vue";
 import RecipeAssets from "@/components/Domain/Recipe/RecipeAssets.vue";
 
 const recipe = defineModel<NoUndefinedField<Recipe>>({ required: true });
+withDefaults(defineProps<{
+  /** Nutrition is shown elsewhere (the phone's Nutrition tab). */
+  hideNutrition?: boolean;
+}>(), {
+  hideNutrition: false,
+});
 const { isEditForm } = usePageState(recipe.value.slug);
 </script>

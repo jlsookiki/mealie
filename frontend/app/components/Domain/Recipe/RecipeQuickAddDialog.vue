@@ -1,15 +1,26 @@
 <template>
-  <v-dialog
+  <!-- A glass bottom sheet on phones, a dialog on desktop; same content in both -->
+  <component
+    :is="asSheet ? AppGlassSheet : VDialog"
     v-model="dialog"
-    max-width="580"
-    :fullscreen="$vuetify.display.xs"
-    @update:model-value="onDialogToggle"
+    v-bind="wrapperProps"
   >
-    <v-card
-      rounded="xl"
+    <component
+      :is="asSheet ? 'div' : VCard"
+      v-bind="asSheet ? {} : { rounded: 'xl' }"
       class="quick-add"
+      :class="{ 'quick-add--sheet': asSheet }"
     >
-      <div class="d-flex align-start px-6 pt-6 pb-1">
+      <p
+        v-if="asSheet"
+        class="text-body-2 quick-add__muted px-1 mb-3"
+      >
+        Paste a link, drop in recipe text, or just type a name.
+      </p>
+      <div
+        v-else
+        class="d-flex align-start px-6 pt-6 pb-1"
+      >
         <div>
           <h2 class="text-h5 mb-1">
             Add a recipe
@@ -28,14 +39,14 @@
         </v-btn>
       </div>
 
-      <v-card-text class="px-6 pt-4">
+      <v-card-text :class="asSheet ? 'pa-0' : 'px-6 pt-4'">
         <v-textarea
           v-model="input"
           variant="outlined"
           rounded="lg"
           rows="2"
           auto-grow
-          autofocus
+          :autofocus="!asSheet"
           hide-details
           :disabled="state === 'importing' || state === 'success'"
           placeholder="https://… or “Nonna's lasagna”"
@@ -163,7 +174,7 @@
         </v-alert>
       </v-card-text>
 
-      <v-card-actions class="px-6 pb-6 pt-0">
+      <v-card-actions :class="asSheet ? 'px-0 pb-0 pt-4' : 'px-6 pb-6 pt-0'">
         <v-btn
           v-if="showImageImport"
           variant="text"
@@ -187,13 +198,15 @@
           {{ primaryAction.label }}
         </v-btn>
       </v-card-actions>
-    </v-card>
-  </v-dialog>
+    </component>
+  </component>
 </template>
 
 <script setup lang="ts">
 import { watchDebounced } from "@vueuse/core";
 import { mdiClose, mdiCheckCircle, mdiLinkVariant } from "@mdi/js";
+import { VCard, VDialog } from "vuetify/components";
+import AppGlassSheet from "~/components/Layout/LayoutParts/AppGlassSheet.vue";
 import { useUserApi } from "~/composables/api";
 import { useGroupSelf } from "~/composables/use-groups";
 import { uuid4 } from "~/composables/use-utils";
@@ -202,6 +215,26 @@ import type { Recipe, RecipeIngredient, RecipeStep } from "~/lib/api/types/recip
 type QuickAddState = "idle" | "previewLoading" | "preview" | "previewError" | "importing" | "success";
 
 const dialog = defineModel<boolean>({ default: false });
+
+const props = withDefaults(defineProps<{
+  /** Present as a glass bottom sheet (phone) instead of a dialog. */
+  asSheet?: boolean;
+}>(), {
+  asSheet: false,
+});
+
+const display = useDisplay();
+const wrapperProps = computed(() =>
+  props.asSheet
+    ? { title: "Add a recipe" }
+    : { maxWidth: 580, fullscreen: display.xs.value },
+);
+
+watch(dialog, (open) => {
+  if (!open) {
+    reset();
+  }
+});
 
 const api = useUserApi();
 const router = useRouter();
@@ -588,12 +621,6 @@ function onDrop(event: DragEvent) {
   const text = event.dataTransfer?.getData("text");
   if (text) {
     input.value = text;
-  }
-}
-
-function onDialogToggle(open: boolean) {
-  if (!open) {
-    reset();
   }
 }
 

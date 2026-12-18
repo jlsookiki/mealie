@@ -33,6 +33,7 @@
           :recipe="recipe"
           :recipe-scale="scale"
           :landscape="landscape"
+          :compact="compact"
           @save="saveRecipe"
           @delete="deleteRecipe"
           @close="closeEditor"
@@ -101,13 +102,75 @@
               :slug="recipe.slug"
               :refresh-key="lessonsKey"
             />
-            <RecipePageScale v-model="scale" :recipe="recipe" />
+            <RecipePageScale
+              v-if="!useTabs"
+              v-model="scale"
+              :recipe="recipe"
+            />
           </div>
+
+          <!-- Phone: Ingredients / Steps / Nutrition as a segmented switcher -->
+          <template v-if="useTabs">
+            <div
+              class="recipe-seg"
+              role="tablist"
+              aria-label="Recipe sections"
+            >
+              <button
+                v-for="tab in tabs"
+                :id="`recipe-tab-${tab.key}`"
+                :key="tab.key"
+                type="button"
+                role="tab"
+                class="recipe-seg__tab"
+                :class="{ 'recipe-seg__tab--on': activeTab === tab.key }"
+                :aria-selected="activeTab === tab.key"
+                :aria-controls="`recipe-panel-${tab.key}`"
+                @click="activeTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <div
+              v-show="activeTab === 'ingredients'"
+              id="recipe-panel-ingredients"
+              role="tabpanel"
+              aria-labelledby="recipe-tab-ingredients"
+            >
+              <!-- Scaling only changes the ingredients, so its control lives with them -->
+              <RecipePageScale v-model="scale" :recipe="recipe" />
+              <RecipePageIngredientToolsView :recipe="recipe" :scale="scale" />
+            </div>
+            <div
+              v-show="activeTab === 'steps'"
+              id="recipe-panel-steps"
+              role="tabpanel"
+              aria-labelledby="recipe-tab-steps"
+            >
+              <RecipePageInstructions
+                v-model="recipe.recipeInstructions"
+                v-model:assets="recipe.assets"
+                :recipe="recipe"
+                :scale="scale"
+              />
+            </div>
+            <div
+              v-if="showNutritionTab"
+              v-show="activeTab === 'nutrition'"
+              id="recipe-panel-nutrition"
+              role="tabpanel"
+              aria-labelledby="recipe-tab-nutrition"
+            >
+              <RecipeNutritionPanel v-model="recipe" class="mt-0" />
+            </div>
+            <RecipePageOrganizers v-model="recipe" hide-nutrition @item-selected="chipClicked" />
+            <RecipeNotes v-model="recipe.notes" :edit="false" />
+          </template>
 
           <!--
             This section contains the 2 column layout for the recipe steps and other content.
           -->
-          <v-row>
+          <v-row v-else>
             <!--
               The left column is conditionally rendered based on cook mode.
             -->
@@ -279,12 +342,14 @@ import { useUserApi } from "~/composables/api";
 import { deepCopy } from "~/composables/use-utils";
 import RecipeEditorSteps from "./RecipePageParts/RecipeEditorSteps.vue";
 import RecipeNotes from "~/components/Domain/Recipe/RecipeNotes.vue";
+import RecipeNutritionPanel from "~/components/Domain/Recipe/RecipeNutritionPanel.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useNavigationWarning } from "~/composables/use-navigation-warning";
 
 const recipe = defineModel<NoUndefinedField<Recipe>>({ required: true });
 
 const display = useDisplay();
+const i18n = useI18n();
 const auth = useMealieAuth();
 const route = useRoute();
 const { isOwnGroup } = useLoggedInState();
@@ -505,18 +570,50 @@ async function deleteRecipe() {
 /** =============================================================
  * View Preferences
  */
+
+/** Phone and small tablet: photo-first hero, pills and a segmented switcher. */
+const compact = computed(() => display.smAndDown.value);
+
 const landscape = computed(() => {
   const preferLandscape = recipe.value.settings?.landscapeView;
-  const smallScreen = !display.smAndUp.value;
 
   if (preferLandscape) {
     return true;
   }
-  else if (smallScreen) {
+  else if (compact.value) {
     return true;
   }
 
   return false;
+});
+
+type RecipeTab = "ingredients" | "steps" | "nutrition";
+const activeTab = ref<RecipeTab>("ingredients");
+const useTabs = computed(() => compact.value && !isEditMode.value && !isCookMode.value);
+
+// Mirrors when the nutrition panel has something to show (values, or an estimate to offer).
+const showNutritionTab = computed(() => {
+  const nutrition = recipe.value.nutrition || {};
+  const hasValues = !!recipe.value.settings?.showNutrition
+    && Object.values(nutrition).some(v => v !== null && v !== undefined && String(v).trim() !== "");
+  return hasValues || (isOwnGroup.value && recipe.value.recipeIngredient.length > 0);
+});
+
+const tabs = computed(() => {
+  const list: { key: RecipeTab; label: string }[] = [
+    { key: "ingredients", label: i18n.t("recipe.ingredients") },
+    { key: "steps", label: "Steps" },
+  ];
+  if (showNutritionTab.value) {
+    list.push({ key: "nutrition", label: i18n.t("recipe.nutrition") });
+  }
+  return list;
+});
+
+watch(showNutritionTab, (show) => {
+  if (!show && activeTab.value === "nutrition") {
+    activeTab.value = "ingredients";
+  }
 });
 
 /** =============================================================
@@ -535,6 +632,43 @@ const scale = ref(1);
 // expose to template
 // (all variables used in template are top-level in <script setup>)
 </script>
+
+<style scoped>
+.recipe-seg {
+  display: flex;
+  margin: 16px 0 12px;
+  padding: 4px;
+  border-radius: 20px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+}
+
+.recipe-seg__tab {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.recipe-seg__tab--on {
+  background: rgba(var(--v-theme-on-surface), 0.14);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.recipe-seg__tab:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+</style>
 
 <style lang="css">
 .flip-list-move {

@@ -27,9 +27,9 @@
 </template>
 
 <script setup lang="ts">
-import { formatDistanceToNowStrict, isToday } from "date-fns";
 import RecipeShelfRow from "./RecipeShelfRow.vue";
 import { useLazyRecipes } from "~/composables/recipes";
+import { madeAgo } from "~/composables/recipes/made-ago";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useCookbookStore, usePublicCookbookStore } from "~/composables/store/use-cookbook-store";
 import type { Recipe } from "~/lib/api/types/recipe";
@@ -63,16 +63,8 @@ const greeting = computed(() => {
   return "Good evening";
 });
 
-function madeAgo(recipe: Recipe) {
-  if (!recipe.lastMade) {
-    return null;
-  }
-  // "Made it" entries are stamped at 23:59:59 local, so today's can sit in the future.
-  const date = new Date(recipe.lastMade);
-  if (isToday(date) || date > new Date()) {
-    return "Made today";
-  }
-  return `Made ${formatDistanceToNowStrict(date, { addSuffix: true })}`;
+function cookedLabel(recipe: Recipe) {
+  return madeAgo(recipe.lastMade);
 }
 
 const recent = reactive<ShelfRow>({ key: "recent", title: "Recently added", recipes: [], loading: true });
@@ -82,7 +74,7 @@ const cookAgain = reactive<ShelfRow>({
   subtitle: "Things you've made lately",
   recipes: [],
   loading: true,
-  meta: madeAgo,
+  meta: cookedLabel,
 });
 const cookbookRows = ref<ShelfRow[]>([]);
 

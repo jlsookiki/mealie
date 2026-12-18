@@ -220,7 +220,21 @@
       </v-card>
     </v-bottom-sheet>
 
+    <!-- Over the cover photo: a terracotta glass pill; the date is shown by the parent -->
+    <button
+      v-if="variant === 'hero'"
+      type="button"
+      class="made-it__hero glass glass--tinted"
+      @click="madeThisDialog = true"
+    >
+      <v-icon
+        size="20"
+        :icon="mdiCameraOutline"
+      />
+      {{ $t("recipe.made-this") }}
+    </button>
     <v-btn
+      v-else
       color="primary"
       variant="flat"
       size="large"
@@ -235,7 +249,7 @@
       {{ $t("recipe.made-this") }}
     </v-btn>
     <p
-      v-if="lastMadeReady"
+      v-if="lastMadeReady && variant !== 'hero'"
       class="made-it__last"
     >
       {{ lastMade ? `${$t("general.last-made")} ${$d(new Date(lastMade))}` : "Not made yet" }}
@@ -244,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { mdiCamera, mdiCameraRetake, mdiClose, mdiImageMultiple } from "@mdi/js";
+import { mdiCamera, mdiCameraOutline, mdiCameraRetake, mdiClose, mdiImageMultiple } from "@mdi/js";
 import { whenever } from "@vueuse/core";
 import { formatISO, isToday, isYesterday } from "date-fns";
 import { useUserApi } from "~/composables/api";
@@ -257,13 +271,18 @@ const props = withDefaults(defineProps<{
   recipe: Recipe;
   /** The user may replace the recipe's cover image. */
   canSetCover?: boolean;
+  /** "hero": a glass pill for the cover photo, without the last-made line. */
+  variant?: "default" | "hero";
 }>(), {
   canSetCover: false,
+  variant: "default",
 });
 const emit = defineEmits<{
   eventCreated: [event: RecipeTimelineEventOut];
   /** New recipe image version after "Use as cover photo". */
   imageUpdated: [image: string];
+  /** This household's last-made date once known (null when never made), and after each save. */
+  lastMade: [date: string | null];
 }>();
 
 const madeThisDialog = ref(false);
@@ -313,6 +332,12 @@ onMounted(async () => {
   }
 
   lastMadeReady.value = true;
+});
+
+watch([lastMade, lastMadeReady], () => {
+  if (lastMadeReady.value) {
+    emit("lastMade", lastMade.value || null);
+  }
 });
 
 const childRecipes = ref<(Recipe & { checked: boolean; recipeId: string })[]>([]);
@@ -517,6 +542,29 @@ async function createTimelineEvent() {
 .made-it__btn {
   padding-inline: 28px !important;
   box-shadow: 0 6px 18px rgba(var(--v-theme-primary), 0.28);
+}
+
+.made-it__hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 23px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.made-it__hero:active {
+  transform: scale(0.96);
+}
+
+.made-it__hero:focus-visible {
+  outline: 2px solid #fff8ef;
+  outline-offset: 3px;
 }
 
 .made-it__last {

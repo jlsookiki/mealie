@@ -1,10 +1,14 @@
 <template>
-  <v-app dark>
+  <v-app
+    dark
+    :class="{ 'app--phone': phoneChrome, 'app--sheet-open': sheetOpen }"
+  >
     <TheSnackbar />
 
-    <AppHeader />
+    <AppHeader :floating="phoneChrome" />
 
     <AppSidebar
+      v-if="!phoneChrome"
       v-model="sidebar"
       :permanent="lgAndUp"
       :top-link="topLinks"
@@ -31,38 +35,43 @@
       </v-btn>
     </AppSidebar>
 
-    <RecipeQuickAddDialog v-model="quickAdd" />
-
-    <v-btn
-      v-if="!lgAndUp && isOwnGroup"
-      class="quick-add-fab"
-      icon
-      color="primary"
-      elevation="6"
-      size="large"
-      @click="quickAdd = true"
-    >
-      <v-icon size="28">
-        {{ $globals.icons.createAlt }}
-      </v-icon>
-    </v-btn>
-
-    <AppBottomNav
-      v-if="!lgAndUp"
-      :links="bottomNavLinks"
-      @more="sidebar = true"
+    <RecipeQuickAddDialog
+      v-model="quickAdd"
+      :as-sheet="phoneChrome"
     />
 
-    <v-main
-      class="pt-12"
-      :class="{ 'pb-16': !lgAndUp }"
-    >
-      <v-scroll-x-transition>
-        <div>
-          <NuxtPage />
-        </div>
-      </v-scroll-x-transition>
+    <template v-if="phoneChrome">
+      <AppBottomNav
+        :links="bottomNavLinks"
+        :show-add="isOwnGroup"
+        :more-open="moreSheet"
+        @more="moreSheet = !moreSheet"
+        @add="openQuickAdd"
+      />
+      <AppMoreSheet
+        v-model="moreSheet"
+        :links="topLinks"
+        :secondary-links="cookbookLinks || []"
+        :docked="bottomNavLinks"
+      />
+    </template>
+
+    <v-main :class="phoneChrome ? 'app-main--phone' : 'pt-12'">
+      <div
+        ref="pageEl"
+        class="app-page"
+        :style="behindStyle"
+      >
+        <v-scroll-x-transition>
+          <div>
+            <!-- While a recipe sheet is open, keep rendering the page underneath it -->
+            <NuxtPage :route="recipeSheet?.background" />
+          </div>
+        </v-scroll-x-transition>
+      </div>
     </v-main>
+
+    <AppRecipeSheet />
   </v-app>
 </template>
 
@@ -72,11 +81,16 @@ import type { SideBarLink } from "~/types/application-types";
 import { useCookbookPreferences } from "~/composables/use-users/preferences";
 import { useCookbookStore, usePublicCookbookStore } from "~/composables/store/use-cookbook-store";
 import type { ReadCookBook } from "~/lib/api/types/cookbook";
+import AppMoreSheet from "~/components/Layout/LayoutParts/AppMoreSheet.vue";
+import AppRecipeSheet from "~/components/Layout/LayoutParts/AppRecipeSheet.vue";
+import { useRecipeSheet } from "~/composables/use-recipe-sheet";
 
 const i18n = useI18n();
 const { $globals } = useNuxtApp();
 const display = useDisplay();
 const lgAndUp = display.lgAndUp;
+// Phones and tablets get the floating capsule, the dock and sheets; desktop keeps the sidebar.
+const phoneChrome = computed(() => !lgAndUp.value);
 const auth = useMealieAuth();
 const { isOwnGroup } = useLoggedInState();
 
@@ -84,6 +98,51 @@ const route = useRoute();
 const groupSlug = computed(() => route.params.groupSlug as string || auth.user.value?.groupSlug || "");
 
 const quickAdd = ref(false);
+const moreSheet = ref(false);
+
+function openQuickAdd() {
+  moreSheet.value = false;
+  quickAdd.value = true;
+}
+
+// Close the More sheet whenever the page changes underneath it.
+watch(() => route.fullPath, () => {
+  moreSheet.value = false;
+});
+
+const { sheet: recipeSheet, isOpen: sheetOpen } = useRecipeSheet();
+
+/*
+  The page under a recipe sheet shrinks back slightly, like a card behind a card.
+  It's clipped to what was on screen, around the middle of the viewport.
+*/
+const pageEl = ref<HTMLElement>();
+const behindGeometry = ref<{ originY: number; top: number; bottom: number } | null>(null);
+watch(sheetOpen, (open) => {
+  const el = pageEl.value;
+  if (!open || !el) {
+    behindGeometry.value = null;
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const viewport = window.innerHeight;
+  behindGeometry.value = {
+    originY: viewport / 2 - rect.top,
+    top: Math.max(0, -rect.top),
+    bottom: Math.max(0, rect.bottom - viewport),
+  };
+}, { flush: "pre" });
+
+const behindStyle = computed(() => {
+  const g = behindGeometry.value;
+  if (!g) {
+    return undefined;
+  }
+  return {
+    transformOrigin: `50% ${g.originY}px`,
+    clipPath: `inset(${g.top}px 0 ${g.bottom}px round 38px)`,
+  };
+});
 
 const cookbookPreferences = useCookbookPreferences();
 const ownCookbookStore = computed(() => isOwnGroup.value ? useCookbookStore(i18n) : null);
@@ -110,6 +169,9 @@ const cookbooks = computed(() => {
 const sidebar = ref<boolean>(false);
 onMounted(() => {
   sidebar.value = display.lgAndUp.value;
+});
+watch(lgAndUp, (desktop) => {
+  sidebar.value = desktop;
 });
 
 function cookbookAsLink(cookbook: ReadCookBook): SideBarLink {
@@ -177,6 +239,7 @@ const topLinks = computed<SideBarLink[]>(() => [
     icon: $globals.icons.silverwareForkKnife,
     to: `/g/${groupSlug.value}`,
     title: i18n.t("general.recipes"),
+    tabIcon: "recipes",
     restricted: false,
   },
   {
@@ -184,12 +247,14 @@ const topLinks = computed<SideBarLink[]>(() => [
     to: `/g/${groupSlug.value}/recipes/finder`,
     title: i18n.t("recipe-finder.recipe-finder"),
     shortTitle: "Finder",
+    tabIcon: "finder",
     restricted: false,
   },
   {
     icon: $globals.icons.calendarMultiselect,
     title: i18n.t("meal-plan.meal-planner"),
     shortTitle: "Meal Plan",
+    tabIcon: "mealplan",
     to: "/household/mealplan/planner/view",
     restricted: true,
   },
@@ -197,6 +262,7 @@ const topLinks = computed<SideBarLink[]>(() => [
     icon: $globals.icons.formatListCheck,
     title: i18n.t("shopping-list.shopping-lists"),
     shortTitle: "Shopping",
+    tabIcon: "shopping",
     to: "/shopping-lists",
     restricted: true,
   },
@@ -241,10 +307,36 @@ const topLinks = computed<SideBarLink[]>(() => [
 </script>
 
 <style scoped>
-.quick-add-fab {
-  position: fixed;
-  right: 16px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
-  z-index: 2011;
+/* The page pads itself clear of the capsule above and the dock below. */
+.app-main--phone {
+  padding-top: calc(env(safe-area-inset-top) + 12px + 56px + 8px) !important;
+  padding-bottom: calc(var(--app-dock-clearance) + 12px) !important;
+}
+
+.app-page {
+  transition:
+    transform 0.38s cubic-bezier(0.2, 0.9, 0.3, 1),
+    filter 0.38s ease;
+}
+
+.app--sheet-open .app-page {
+  transform: scale(0.93) translateY(-8px);
+  filter: brightness(0.72);
+}
+
+.app--sheet-open :deep(.app-capsule),
+.app--sheet-open :deep(.app-dock) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app--sheet-open :deep(.app-dock > *) {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-page {
+    transition: none;
+  }
 }
 </style>

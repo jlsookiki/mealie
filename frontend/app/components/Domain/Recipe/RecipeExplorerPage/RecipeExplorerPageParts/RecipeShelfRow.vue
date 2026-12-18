@@ -76,11 +76,11 @@
           :image-version="recipe.image ?? null"
         />
         <div class="shelf__scrim" />
+        <span
+          v-if="chipFor(recipe)"
+          class="glass-chip shelf__chip"
+        >{{ chipFor(recipe) }}</span>
         <div class="shelf__caption">
-          <span
-            v-if="meta && meta(recipe)"
-            class="shelf__meta"
-          >{{ meta(recipe) }}</span>
           <span class="shelf__name">{{ recipe.name }}</span>
         </div>
       </NuxtLink>
@@ -100,7 +100,7 @@ interface Props {
   loading?: boolean;
   /** "See all" destination; hidden when empty. */
   to?: string;
-  /** Small line shown above the recipe name, e.g. "Made 3 days ago". */
+  /** Small label chip on the photo, e.g. "Made 3 days ago". */
   meta?: (recipe: Recipe) => string | null;
 }
 const props = withDefaults(defineProps<Props>(), {
@@ -109,6 +109,11 @@ const props = withDefaults(defineProps<Props>(), {
   to: "",
   meta: undefined,
 });
+
+/** The row's own label (e.g. "Made 3 days ago"), else the recipe's first category. */
+function chipFor(recipe: Recipe) {
+  return props.meta?.(recipe) || recipe.recipeCategory?.[0]?.name || null;
+}
 
 const track = ref<HTMLElement>();
 const atStart = ref(true);
@@ -188,7 +193,7 @@ onMounted(updateEdges);
   flex: 0 0 auto;
   width: min(54vw, 220px);
   aspect-ratio: 4 / 5;
-  border-radius: var(--ms-radius-lg);
+  border-radius: 24px;
   overflow: hidden;
   scroll-snap-align: start;
   box-shadow: var(--ms-shadow-sm);
@@ -270,12 +275,12 @@ onMounted(updateEdges);
   pointer-events: none;
 }
 
-.shelf__meta {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.85;
+.shelf__chip {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  pointer-events: none;
 }
 
 .shelf__name {

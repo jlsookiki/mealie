@@ -1,7 +1,7 @@
 <template>
   <div
     class="recipe-cover d-print-none"
-    :class="{ 'recipe-cover--inset': !$vuetify.display.xs }"
+    :class="{ 'recipe-cover--inset': !bleed && !$vuetify.display.xs }"
     :style="{ maxWidth: maxWidth, width: '100%' }"
   >
     <template v-if="canEdit">
@@ -100,9 +100,12 @@ import type { NoUndefinedField } from "~/lib/api/types/non-generated";
 interface Props {
   recipe: NoUndefinedField<Recipe>;
   maxWidth?: string;
+  /** Edge to edge, without the rounded inset card. */
+  bleed?: boolean;
 }
 const props = withDefaults(defineProps<Props>(), {
   maxWidth: undefined,
+  bleed: false,
 });
 
 const emit = defineEmits<{

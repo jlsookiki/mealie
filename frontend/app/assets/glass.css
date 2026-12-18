@@ -1,0 +1,140 @@
+/*
+  Liquid Glass surfaces: the floating app bar, the dock, sheets and photo chips.
+
+  Glass is translucent cream over whatever scrolls beneath, blurred and saturated.
+  Where backdrop-filter is missing, or the user asks for less transparency, the
+  same surfaces fall back to a solid warm fill so text never sits on raw photos.
+*/
+:root {
+  --glass-fill: rgba(255, 248, 240, 0.1);
+  /* A dark base under the cream keeps labels legible over bright photos */
+  --glass-base: rgba(23, 19, 15, 0.42);
+  --glass-border: rgba(255, 248, 240, 0.22);
+  --glass-highlight: rgba(255, 255, 255, 0.35);
+  --glass-shade: rgba(0, 0, 0, 0.25);
+  --glass-drop: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --glass-blur: blur(22px) saturate(180%);
+  --glass-solid: rgba(40, 33, 29, 0.94);
+  --glass-tint: rgba(217, 130, 95, 0.55);
+  --glass-tint-solid: rgb(176, 98, 68);
+  --glass-on: #efe6dc;
+
+  /* The phone dock floats just above the home indicator; sheets rise above it. */
+  --app-dock-bottom: max(12px, calc(env(safe-area-inset-bottom) - 6px));
+  --app-dock-clearance: calc(var(--app-dock-bottom) + 66px + 12px);
+}
+
+/* Light mode keeps the same shape with a paper-coloured pane and darker ink */
+.v-theme--light {
+  --glass-fill: rgba(255, 252, 247, 0.62);
+  --glass-base: rgba(255, 252, 247, 0.2);
+  --glass-border: rgba(90, 70, 55, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.8);
+  --glass-shade: rgba(60, 40, 30, 0.06);
+  --glass-drop: 0 10px 30px rgba(60, 40, 30, 0.14);
+  --glass-solid: rgba(253, 249, 243, 0.97);
+  --glass-on: #2a2521;
+}
+
+.glass {
+  background: linear-gradient(var(--glass-fill), var(--glass-fill)), var(--glass-base);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -1px 0 var(--glass-shade),
+    var(--glass-drop);
+  color: var(--glass-on);
+}
+
+/* Terracotta-tinted glass for the primary actions (+, I made this) */
+.glass--tinted {
+  background: var(--glass-tint);
+  color: #fff8ef;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+/* Small labels on photos: always light ink on a dark pane, whatever the theme */
+.glass-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100% - 20px);
+  padding: 5px 10px;
+  border-radius: 14px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff8ef;
+  background: rgba(40, 30, 24, 0.28);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 248, 240, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* Round glass buttons that sit on photos (back, share) */
+.glass-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+  color: #fff8ef;
+  background: rgba(40, 30, 24, 0.24);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 248, 240, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.glass-round:active {
+  transform: scale(0.94);
+}
+
+.glass-round:focus-visible {
+  outline: 2px solid #fff8ef;
+  outline-offset: 2px;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass-solid);
+  }
+  .glass--tinted {
+    background: var(--glass-tint-solid);
+  }
+  .glass-chip,
+  .glass-round {
+    background: rgba(40, 30, 24, 0.82);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-chip,
+  .glass-round {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass {
+    background: var(--glass-solid);
+  }
+  .glass--tinted {
+    background: var(--glass-tint-solid);
+  }
+  .glass-chip,
+  .glass-round {
+    background: rgba(40, 30, 24, 0.86);
+  }
+}
