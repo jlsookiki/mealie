@@ -55,7 +55,7 @@
           aria-live="polite"
         >
           <span class="picker__status-line">{{ statusMessage }}</span>
-          <span class="picker__status-time">{{ elapsedLabel }} · usually 10–60 seconds</span>
+          <span class="picker__status-time">{{ elapsedLabel }} · usually about a minute</span>
         </div>
 
         <!-- Error -->

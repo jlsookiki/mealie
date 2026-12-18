@@ -20,7 +20,6 @@ Providers (first configured wins, or pass {"provider": ...} to choose):
                                       account balance can't cover the request
 """
 
-import asyncio
 import base64
 import random
 import re
@@ -44,6 +43,13 @@ _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.
 _POLLINATIONS_URL = "https://gen.pollinations.ai/image/{prompt}"
 _CANDIDATE_TTL_SECONDS = 24 * 60 * 60
 _CANDIDATE_ID = re.compile(r"^[0-9a-f]{32}$")
+_LEADING_AMOUNT = re.compile(
+    r"^[\d\s/.\u00bc-\u00be\u2150-\u215e-]+\s*"
+    r"(?:(?:cups?|tablespoons?|tbsp|teaspoons?|tsp|pounds?|lbs?|ounces?|oz|grams?|g|kg|ml|l|cloves?|large|medium|small|pinch)\b\.?\s*)*",
+    re.IGNORECASE,
+)
+# Time to stop starting new candidates, so the response beats the ~100 s proxy timeout.
+_CANDIDATE_BUDGET_SECONDS = 55
 
 
 class GenerateImageRequest(BaseModel):
@@ -78,6 +84,7 @@ def _ingredient_hints(recipe) -> list[str]:
         if not name:
             text = (getattr(ing, "note", None) or getattr(ing, "original_text", None) or "").strip()
             name = re.split(r"[,(;]", text, maxsplit=1)[0].strip()
+            name = _LEADING_AMOUNT.sub("", name).strip()
         if name and name.lower() not in ("water", "salt", "no salt") and name not in hints:
             hints.append(name[:60])
         if len(hints) == 6:
@@ -90,15 +97,19 @@ def _build_prompt(recipe, visual: str | None, style: str | None) -> str:
     produces generic or wrong food."""
     parts = [f"Realistic overhead photograph of a home-cooked dish: {recipe.name}."]
     if visual and visual.strip():
+        # A description of the finished dish beats an ingredient list: listing
+        # oats and eggs turned a meat dish into bread and put raw eggs in the shot.
         parts.append(visual.strip()[:600])
-    elif recipe.description:
-        parts.append(recipe.description.strip()[:400])
-    hints = _ingredient_hints(recipe)
-    if hints:
-        parts.append(f"Made with {', '.join(hints)}.")
+    else:
+        if recipe.description:
+            parts.append(recipe.description.strip()[:400])
+        hints = _ingredient_hints(recipe)
+        if hints:
+            parts.append(f"Made with {', '.join(hints)}.")
     parts.append(
-        "Plated on a ceramic dish on a warm wood or linen table, soft natural window light, "
-        "appetizing, true to how it looks when made at home, photorealistic, no text, no hands, no people."
+        "Only the finished dish on a ceramic plate on a warm wood or linen table, no raw ingredients or "
+        "props around it, soft natural window light, appetizing, true to how it looks when made at home, "
+        "photorealistic, no text, no hands, no people."
     )
     if style and style.strip():
         parts.append(style.strip())
@@ -214,15 +225,22 @@ class ForkRecipeImageController(BaseUserController):
             new_version = service.update_recipe_image(slug, image_bytes, ext)
             return GenerateImageResponse(image=str(new_version), provider=provider, prompt=prompt)
 
-        results = await asyncio.gather(
-            *(self._generate_one(provider, prompt) for _ in range(body.count)), return_exceptions=True
-        )
-        images = [r for r in results if not isinstance(r, BaseException)]
+        # One at a time: the image service reserves the full price of each request up
+        # front, so parallel requests fail on a small balance.
+        images: list[tuple[bytes, str]] = []
+        first_error: Exception | None = None
+        started = time.monotonic()
+        for _ in range(body.count):
+            if images and time.monotonic() - started > _CANDIDATE_BUDGET_SECONDS:
+                break
+            try:
+                images.append(await self._generate_one(provider, prompt))
+            except Exception as exc:
+                first_error = first_error or exc
         if not images:
-            first = results[0]
-            if isinstance(first, HTTPException):
-                raise first
-            raise HTTPException(502, f"Image generation failed: {first}")
+            if isinstance(first_error, HTTPException):
+                raise first_error
+            raise HTTPException(502, f"Image generation failed: {first_error}")
 
         _prune_old_candidates()
         folder = _candidate_dir(recipe.id)
