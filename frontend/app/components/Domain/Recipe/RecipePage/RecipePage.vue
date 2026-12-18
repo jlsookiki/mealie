@@ -112,10 +112,16 @@
           <!-- Phone: Ingredients / Steps / Nutrition as a segmented switcher -->
           <template v-if="useTabs">
             <div
+              ref="segBar"
               class="recipe-seg"
               role="tablist"
               aria-label="Recipe sections"
             >
+              <span
+                class="recipe-seg__pill"
+                :style="segPillStyle"
+                aria-hidden="true"
+              />
               <button
                 v-for="tab in tabs"
                 :id="`recipe-tab-${tab.key}`"
@@ -131,38 +137,44 @@
                 {{ tab.label }}
               </button>
             </div>
-            <div
-              v-show="activeTab === 'ingredients'"
-              id="recipe-panel-ingredients"
-              role="tabpanel"
-              aria-labelledby="recipe-tab-ingredients"
-            >
-              <!-- Scaling only changes the ingredients, so its control lives with them -->
-              <RecipePageScale v-model="scale" :recipe="recipe" />
-              <RecipePageIngredientToolsView :recipe="recipe" :scale="scale" />
-            </div>
-            <div
-              v-show="activeTab === 'steps'"
-              id="recipe-panel-steps"
-              role="tabpanel"
-              aria-labelledby="recipe-tab-steps"
-            >
-              <RecipePageInstructions
-                v-model="recipe.recipeInstructions"
-                v-model:assets="recipe.assets"
-                :recipe="recipe"
-                :scale="scale"
-              />
-            </div>
-            <div
-              v-if="showNutritionTab"
-              v-show="activeTab === 'nutrition'"
-              id="recipe-panel-nutrition"
-              role="tabpanel"
-              aria-labelledby="recipe-tab-nutrition"
-            >
-              <RecipeNutritionPanel v-model="recipe" class="mt-0" />
-            </div>
+            <Transition :name="segTransition">
+              <div
+                v-show="activeTab === 'ingredients'"
+                id="recipe-panel-ingredients"
+                role="tabpanel"
+                aria-labelledby="recipe-tab-ingredients"
+              >
+                <!-- Scaling only changes the ingredients, so its control lives with them -->
+                <RecipePageScale v-model="scale" :recipe="recipe" />
+                <RecipePageIngredientToolsView :recipe="recipe" :scale="scale" />
+              </div>
+            </Transition>
+            <Transition :name="segTransition">
+              <div
+                v-show="activeTab === 'steps'"
+                id="recipe-panel-steps"
+                role="tabpanel"
+                aria-labelledby="recipe-tab-steps"
+              >
+                <RecipePageInstructions
+                  v-model="recipe.recipeInstructions"
+                  v-model:assets="recipe.assets"
+                  :recipe="recipe"
+                  :scale="scale"
+                />
+              </div>
+            </Transition>
+            <Transition :name="segTransition">
+              <div
+                v-if="showNutritionTab"
+                v-show="activeTab === 'nutrition'"
+                id="recipe-panel-nutrition"
+                role="tabpanel"
+                aria-labelledby="recipe-tab-nutrition"
+              >
+                <RecipeNutritionPanel v-model="recipe" class="mt-0" />
+              </div>
+            </Transition>
             <RecipePageOrganizers v-model="recipe" hide-nutrition @item-selected="chipClicked" />
             <RecipeNotes v-model="recipe.notes" :edit="false" />
           </template>
@@ -590,6 +602,15 @@ const landscape = computed(() => {
 type RecipeTab = "ingredients" | "steps" | "nutrition";
 const activeTab = ref<RecipeTab>("ingredients");
 const useTabs = computed(() => compact.value && !isEditMode.value && !isCookMode.value);
+const segBar = ref<HTMLElement | null>(null);
+const { style: segPillStyle } = useSlidingIndicator(segBar, ".recipe-seg__tab--on", () => [activeTab.value, useTabs.value]);
+
+// The new section slides in from the side of the tab you moved towards.
+const tabOrder: RecipeTab[] = ["ingredients", "steps", "nutrition"];
+const segTransition = ref("recipe-seg-next");
+watch(activeTab, (to, from) => {
+  segTransition.value = tabOrder.indexOf(to) >= tabOrder.indexOf(from) ? "recipe-seg-next" : "recipe-seg-prev";
+}, { flush: "sync" });
 
 // Mirrors when the nutrition panel has something to show (values, or an estimate to offer).
 const showNutritionTab = computed(() => {
@@ -635,6 +656,7 @@ const scale = ref(1);
 
 <style scoped>
 .recipe-seg {
+  position: relative;
   display: flex;
   margin: 16px 0 12px;
   padding: 4px;
@@ -642,7 +664,23 @@ const scale = ref(1);
   background: rgba(var(--v-theme-on-surface), 0.07);
 }
 
+.recipe-seg__pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 16px;
+  background: rgba(var(--v-theme-on-surface), 0.14);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  transition:
+    transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1),
+    width 0.38s cubic-bezier(0.3, 1.2, 0.4, 1),
+    opacity 0.2s ease;
+}
+
 .recipe-seg__tab {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   padding: 8px 4px;
@@ -654,14 +692,40 @@ const scale = ref(1);
   font-weight: 600;
   color: rgba(var(--v-theme-on-surface), 0.6);
   cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
+  transition: color 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .recipe-seg__tab--on {
-  background: rgba(var(--v-theme-on-surface), 0.14);
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* Only the arriving section animates; the old one leaves at once so the page doesn't jump. */
+.recipe-seg-next-enter-active,
+.recipe-seg-prev-enter-active {
+  transition:
+    opacity 0.26s ease,
+    transform 0.32s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.recipe-seg-next-leave-active,
+.recipe-seg-prev-leave-active {
+  display: none;
+}
+.recipe-seg-next-enter-from {
+  opacity: 0;
+  transform: translateX(24px);
+}
+.recipe-seg-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recipe-seg__pill,
+  .recipe-seg-next-enter-active,
+  .recipe-seg-prev-enter-active {
+    transition: none;
+  }
 }
 
 .recipe-seg__tab:focus-visible {

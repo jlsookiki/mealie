@@ -74,7 +74,7 @@ export default defineNuxtConfig({
     viewTransition: true,
   },
 
-  css: ["~/assets/main.css", "~/assets/style-overrides.scss", "~/assets/editor.css", "~/assets/glass.css"],
+  css: ["~/assets/main.css", "~/assets/style-overrides.scss", "~/assets/editor.css", "~/assets/glass.css", "~/assets/transitions.css"],
 
   runtimeConfig: {
     sessionPassword: process.env.SESSION_PASSWORD || "password-with-at-least-32-characters",

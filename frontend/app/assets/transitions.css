@@ -1,0 +1,73 @@
+/*
+ * Page changes (Nuxt's view transitions). The floating header and tab bar are
+ * captured on their own and held still, so only the page underneath moves.
+ * Direction comes from plugins/nav-transition.client.ts.
+ */
+.app-capsule {
+  view-transition-name: app-capsule;
+}
+.app-dock {
+  view-transition-name: app-dock;
+}
+
+::view-transition-group(app-capsule),
+::view-transition-group(app-dock),
+::view-transition-old(app-capsule),
+::view-transition-new(app-capsule),
+::view-transition-old(app-dock),
+::view-transition-new(app-dock) {
+  animation: none;
+}
+
+:root {
+  --nav-ease: cubic-bezier(0.22, 0.9, 0.3, 1);
+  --nav-ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Default and same-level changes: a soft cross-fade with a slight rise */
+::view-transition-old(root) {
+  animation: 140ms var(--nav-ease-in) both nav-fade-out;
+}
+::view-transition-new(root) {
+  animation: 260ms var(--nav-ease) both nav-rise-in;
+}
+
+/* Bottom-bar tabs: quick cross-fade, no travel */
+html[data-nav="tab"]::view-transition-old(root) {
+  animation: 120ms var(--nav-ease-in) both nav-fade-out;
+}
+html[data-nav="tab"]::view-transition-new(root) {
+  animation: 200ms var(--nav-ease) both nav-fade-in;
+}
+
+/* Drilling in: the new page arrives from the right, the old one eases left */
+html[data-nav="forward"]::view-transition-old(root) {
+  animation: 260ms var(--nav-ease) both nav-out-left;
+}
+html[data-nav="forward"]::view-transition-new(root) {
+  animation: 320ms var(--nav-ease) both nav-in-right;
+}
+
+/* Going back: the mirror image */
+html[data-nav="back"]::view-transition-old(root) {
+  animation: 260ms var(--nav-ease) both nav-out-right;
+}
+html[data-nav="back"]::view-transition-new(root) {
+  animation: 320ms var(--nav-ease) both nav-in-left;
+}
+
+@keyframes nav-fade-out { to { opacity: 0; } }
+@keyframes nav-fade-in { from { opacity: 0; } }
+@keyframes nav-rise-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes nav-out-left { to { opacity: 0; transform: translateX(-12%); } }
+@keyframes nav-in-right { from { opacity: 0; transform: translateX(18%); } }
+@keyframes nav-out-right { to { opacity: 0; transform: translateX(12%); } }
+@keyframes nav-in-left { from { opacity: 0; transform: translateX(-18%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

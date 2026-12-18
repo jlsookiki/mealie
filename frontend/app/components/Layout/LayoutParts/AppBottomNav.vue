@@ -1,9 +1,15 @@
 <template>
   <div class="app-dock d-print-none">
     <nav
+      ref="bar"
       class="app-dock__bar glass"
       aria-label="Main"
     >
+      <span
+        class="app-dock__pill"
+        :style="pillStyle"
+        aria-hidden="true"
+      />
       <NuxtLink
         v-for="link in links"
         :key="link.title"
@@ -80,6 +86,7 @@ const props = withDefaults(defineProps<{
 defineEmits<{ more: []; add: [] }>();
 
 const route = useRoute();
+const bar = ref<HTMLElement | null>(null);
 
 // The most specific link wins, so Finder (/g/x/recipes/finder) doesn't also light up Recipes (/g/x).
 const activeLink = computed(() => {
@@ -96,6 +103,9 @@ const activeLink = computed(() => {
   }
   return best && props.links.find(link => link.to?.replace(/\/$/, "") === best)?.to;
 });
+
+// One pill that slides to the active tab, rather than each tab lighting up on its own.
+const { style: pillStyle } = useSlidingIndicator(bar, ".app-dock__item--active", () => [activeLink.value, props.moreOpen]);
 </script>
 
 <style scoped>
@@ -119,6 +129,7 @@ const activeLink = computed(() => {
 }
 
 .app-dock__bar {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: 66px;
@@ -129,7 +140,26 @@ const activeLink = computed(() => {
   padding: 0 3px;
 }
 
+.app-dock__pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 26px;
+  background: rgba(240, 149, 107, 0.16);
+  pointer-events: none;
+  transition:
+    transform 0.42s cubic-bezier(0.3, 1.25, 0.4, 1),
+    width 0.42s cubic-bezier(0.3, 1.25, 0.4, 1),
+    opacity 0.2s ease;
+}
+
+.v-theme--light .app-dock__pill {
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+
 .app-dock__item {
+  position: relative;
+  z-index: 1;
   flex: 1 1 0;
   min-width: 0;
   display: flex;
@@ -146,8 +176,39 @@ const activeLink = computed(() => {
   color: rgba(var(--v-theme-on-background), 0.72);
   text-decoration: none;
   transition:
-    color 0.15s ease,
-    background-color 0.2s ease;
+    color 0.2s ease,
+    transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-dock__item:active {
+  transform: scale(0.9);
+}
+
+.app-dock__item--active :deep(.app-tab-icon) {
+  animation: app-tab-pop 0.38s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+@keyframes app-tab-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock__pill,
+  .app-dock__item {
+    transition: none;
+  }
+  .app-dock__item--active :deep(.app-tab-icon) {
+    animation: none;
+  }
 }
 
 .app-dock__item:focus-visible {
@@ -157,12 +218,10 @@ const activeLink = computed(() => {
 
 .app-dock__item--active {
   color: #f0956b;
-  background: rgba(240, 149, 107, 0.16);
 }
 
 .v-theme--light .app-dock__item--active {
   color: rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.12);
 }
 
 .app-dock__label {
