@@ -10,7 +10,7 @@
       <v-icon size="24">
         {{ link.icon }}
       </v-icon>
-      <span class="app-bottom-nav__label">{{ link.title }}</span>
+      <span class="app-bottom-nav__label">{{ link.shortTitle || link.title }}</span>
     </NuxtLink>
 
     <button
@@ -66,6 +66,7 @@ function isActive(to?: string) {
 
 .app-bottom-nav__item {
   flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -88,5 +89,11 @@ function isActive(to?: string) {
   font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.01em;
+  max-width: 100%;
+  padding: 0 2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>
