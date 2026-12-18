@@ -27,8 +27,10 @@
         <div class="share-sheet__preview">
           <img
             v-if="!imageFailed"
-            :src="imageUrl"
+            :key="previewUrl"
+            :src="previewUrl"
             class="share-sheet__img"
+            :class="{ 'share-sheet__img--card': !!activeToken }"
             alt=""
             @error="imageFailed = true"
           >
@@ -134,7 +136,7 @@
             <div class="d-flex justify-end mt-2">
               <BaseButton
                 size="small"
-                @click="createNewToken"
+                @click="createNewToken(expirationDate)"
               >
                 {{ $t("general.new") }}
               </BaseButton>
@@ -159,7 +161,7 @@
                 </v-icon>
                 <div class="flex-grow-1">
                   <v-list-item-title class="text-body-2">
-                    {{ $t("recipe-share.expires-at") + ' ' + $d(new Date(token.expiresAt!), "short") }}
+                    {{ expiryLabel(token) }}
                   </v-list-item-title>
                 </div>
                 <v-btn
@@ -198,6 +200,7 @@ import type { RecipeShareToken } from "~/lib/api/types/recipe";
 import { useUserApi, useStaticRoutes } from "~/composables/api";
 import { useHouseholdSelf } from "~/composables/use-households";
 import { alert } from "~/composables/use-toast";
+import { isLongLived, longLivedExpiry, pickShareToken, shareCardUrl } from "~/lib/share/share-token";
 
 interface Props {
   recipeId: string;
@@ -215,11 +218,19 @@ const imageFailed = ref(false);
 
 const { recipeImage } = useStaticRoutes();
 const imageUrl = computed(() => recipeImage(props.recipeId));
+// The link the Share and Copy buttons hand out, and the card its preview will show
+const activeToken = computed(() => pickShareToken(tokens.value));
+const previewUrl = computed(() => (activeToken.value ? shareCardUrl(activeToken.value.id) : imageUrl.value));
+watch(previewUrl, () => {
+  imageFailed.value = false;
+});
 const host = computed(() => window.location.host);
 
 whenever(
   () => dialog.value,
   async () => {
+    // Runs during setup when mounted open; wait until the helpers below exist
+    await nextTick();
     // Set expiration date to today + 30 Days
     const today = new Date();
     expirationDate.value = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -228,11 +239,11 @@ whenever(
     // Have a link ready the moment the sheet opens
     preparing.value = true;
     await refreshTokens();
-    if (tokens.value.length === 0) {
-      await createNewToken();
-    }
+    await ensureLink();
     preparing.value = false;
   },
+  // The recipe page mounts this sheet already open, so check on mount too
+  { immediate: true },
 );
 
 const i18n = useI18n();
@@ -250,15 +261,30 @@ const firstDayOfWeek = computed(() => {
 
 const userApi = useUserApi();
 
-async function createNewToken() {
+async function createNewToken(expiresAt: Date) {
   const { data } = await userApi.recipes.share.createOne({
     recipeId: props.recipeId,
-    expiresAt: expirationDate.value.toISOString(),
+    expiresAt: expiresAt.toISOString(),
   });
 
   if (data) {
     tokens.value.push(data);
   }
+}
+
+/** Share links from this sheet don't expire, so a link sent today still opens years from now. */
+async function ensureLink() {
+  if (!activeToken.value) {
+    await createNewToken(longLivedExpiry());
+  }
+  return activeToken.value;
+}
+
+function expiryLabel(token: RecipeShareToken) {
+  if (isLongLived(token)) {
+    return i18n.t("recipe-share.never-expires");
+  }
+  return i18n.t("recipe-share.expires-at") + " " + i18n.d(new Date(token.expiresAt!), "short");
 }
 
 async function deleteToken(id: string) {
@@ -312,20 +338,14 @@ async function shareToken(token: string) {
 }
 
 async function doShare() {
-  if (tokens.value.length === 0) {
-    await createNewToken();
-  }
-  const token = tokens.value[0];
+  const token = await ensureLink();
   if (token) {
     await shareToken(token.id);
   }
 }
 
 async function doCopy() {
-  if (tokens.value.length === 0) {
-    await createNewToken();
-  }
-  const token = tokens.value[0];
+  const token = await ensureLink();
   if (token) {
     await copyTokenLink(token.id);
   }
@@ -346,6 +366,12 @@ async function doCopy() {
   width: 100%;
   height: 200px;
   object-fit: cover;
+}
+
+/* The drawn card is 1200x630; show all of it, as messengers do */
+.share-sheet__img--card {
+  height: auto;
+  aspect-ratio: 1200 / 630;
 }
 
 .share-sheet__img--fallback {
