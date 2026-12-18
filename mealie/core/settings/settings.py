@@ -432,6 +432,12 @@ class AppSettings(AppLoggingSettings):
     POLLINATIONS_TOKEN: str = ""
     """pollinations.ai token for AI recipe-image generation. Empty disables the provider."""
 
+    POLLINATIONS_MODEL: str = "microsoft/mai-image-2.6"
+    """pollinations.ai image model. Pinned because the service's default model changes without notice."""
+
+    POLLINATIONS_FALLBACK_MODEL: str = "tongyi-mai/z-image-turbo"
+    """Cheaper model used when the account balance can't cover POLLINATIONS_MODEL. Empty disables the fallback."""
+
     # ===============================================
     # OpenAI Configuration
 

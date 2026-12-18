@@ -78,6 +78,12 @@ async def lifespan_fn(_: FastAPI) -> AsyncGenerator[None, None]:
                 "SESSION_SECRET",
                 "DB_URL",  # replace by DB_URL_PUBLIC for logs
                 "DB_PROVIDER",
+                # fork provider credentials
+                "USDA_API_KEY",
+                "NUTRITIONIX_APP_ID",
+                "NUTRITIONIX_APP_KEY",
+                "GEMINI_API_KEY",
+                "POLLINATIONS_TOKEN",
             },
         )
     )

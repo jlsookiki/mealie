@@ -6,8 +6,10 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 from fastapi import Depends, FastAPI, Response
+from fastapi.responses import RedirectResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.staticfiles import StaticFiles
+from slugify import slugify
 from sqlalchemy.orm.session import Session
 from starlette.exceptions import HTTPException
 from text_unidecode import os
@@ -41,6 +43,11 @@ class SPAStaticFiles(StaticFiles):
             else:
                 raise ex
 
+        # Client-side routes such as /g/home have no file and no directory index; StaticFiles
+        # answers those with the generated 404.html and a 404 status. Serve the app instead.
+        if response.status_code == 404 and _is_client_route(path):
+            response = await super().get_response("index.html", scope)
+
         # Hashed assets (_nuxt/*) are safe to cache forever since new builds produce new filenames.
         # HTML must revalidate so browsers always fetch the correct bundle references after a
         # container rebuild (prevents blank white page from stale index.html in HA iframes, etc).
@@ -52,8 +59,19 @@ class SPAStaticFiles(StaticFiles):
         return response
 
 
+def _is_client_route(path: str) -> bool:
+    last_segment = path.rstrip("/").rsplit("/", 1)[-1]
+    return not path.startswith(("_nuxt/", "api/")) and "." not in last_segment
+
+
 __app_settings = get_app_settings()
 __contents = ""
+
+
+def redirect_legacy_recipe_url(recipe_slug: str):
+    """/recipe/<slug> was never a Mealie route, but it is the link people (and assistants)
+    guess. Send it to the real recipe page."""
+    return RedirectResponse(f"/g/{slugify(__app_settings.DEFAULT_GROUP)}/r/{recipe_slug}", status_code=301)
 
 
 def escape(content: Any) -> Any:
@@ -252,5 +270,6 @@ def mount_spa(app: FastAPI):
 
     app.get("/g/{group_slug}/r/{recipe_slug}", include_in_schema=False)(serve_recipe_with_meta)
     app.get("/g/{group_slug}/shared/r/{token_id}", include_in_schema=False)(serve_shared_recipe_with_meta)
+    app.get("/recipe/{recipe_slug}", include_in_schema=False)(redirect_legacy_recipe_url)
     app.get("/manifest.webmanifest", include_in_schema=False)(serve_manifest)
     app.mount("/", SPAStaticFiles(directory=__app_settings.STATIC_FILES, html=True), name="spa")
