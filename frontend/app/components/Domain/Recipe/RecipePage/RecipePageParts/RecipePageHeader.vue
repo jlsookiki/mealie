@@ -4,8 +4,12 @@
       :recipe="recipe"
       :recipe-scale="recipeScale"
       :landscape="landscape"
+      :compact="compact"
+      :can-edit="canEditRecipe"
+      @image-updated="$emit('image-updated', $event)"
+      @made-it="$emit('made-it')"
     />
-    <v-divider />
+    <v-divider v-if="!compact" />
     <RecipeActionMenu
       :recipe="recipe"
       :slug="recipe.slug"
@@ -15,7 +19,7 @@
       :logged-in="isOwnGroup"
       :open="isEditMode"
       :recipe-id="recipe.id"
-      class="ml-auto mt-n7 pb-4"
+      :class="compact ? 'ml-auto mt-n2 pb-1' : 'ml-auto mt-n7 pb-4'"
       @close="$emit('close')"
       @json="toggleEditMode()"
       @edit="setMode(PageMode.EDIT)"
@@ -41,13 +45,23 @@ interface Props {
   recipe: NoUndefinedField<Recipe>;
   recipeScale?: number;
   landscape?: boolean;
+  /** Phone layout: photo-first hero with glass controls. */
+  compact?: boolean;
 }
 const props = withDefaults(defineProps<Props>(), {
   recipeScale: 1,
   landscape: false,
+  compact: false,
 });
 
-defineEmits(["save", "delete", "print", "close"]);
+defineEmits<{
+  "save": [];
+  "delete": [];
+  "print": [];
+  "close": [];
+  "image-updated": [image: string];
+  "made-it": [];
+}>();
 
 const { recipeImage } = useStaticRoutes();
 const { imageKey, setMode, toggleEditMode, isEditMode } = usePageState(props.recipe.slug);

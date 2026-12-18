@@ -128,11 +128,21 @@ import { useScaledAmount } from "~/composables/recipes/use-scaled-amount";
 interface Props {
   recipeServings?: number;
   editScale?: boolean;
+  /**
+   * null: "Serves <amount>". A string: the amount is a yield, shown as
+   * "<amount> <yieldLabel>" (or "Makes <amount>" when the label is empty).
+   */
+  yieldLabel?: string | null;
 }
 const props = withDefaults(defineProps<Props>(), {
   recipeServings: 0,
   editScale: false,
+  yieldLabel: null,
 });
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c] as string);
+}
 
 const scale = defineModel<number>({ required: true });
 
@@ -158,11 +168,17 @@ const recipeYieldAmount = computed(() => {
 });
 const yieldQuantity = computed(() => recipeYieldAmount.value.scaledAmount);
 const yieldDisplay = computed(() => {
-  return yieldQuantity.value
-    ? i18n.t(
-      "recipe.serves-amount", { amount: recipeYieldAmount.value.scaledAmountDisplay },
-    ) as string
-    : "";
+  if (!yieldQuantity.value) {
+    return "";
+  }
+  if (props.yieldLabel !== null) {
+    const label = props.yieldLabel.trim();
+    // yieldDisplay is rendered with v-html (the amount can contain <sup>), so escape the free-text label
+    return label
+      ? `${recipeYieldAmount.value.scaledAmountDisplay} ${escapeHtml(label)}`
+      : `Makes ${recipeYieldAmount.value.scaledAmountDisplay}`;
+  }
+  return i18n.t("recipe.serves-amount", { amount: recipeYieldAmount.value.scaledAmountDisplay }) as string;
 });
 
 const disableDecrement = computed(() => {

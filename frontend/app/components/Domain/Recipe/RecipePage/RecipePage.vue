@@ -33,9 +33,12 @@
           :recipe="recipe"
           :recipe-scale="scale"
           :landscape="landscape"
+          :compact="compact"
           @save="saveRecipe"
           @delete="deleteRecipe"
           @close="closeEditor"
+          @image-updated="onViewImageUpdated"
+          @made-it="lessonsKey++"
         />
         <RecipePageEditorBar
           v-if="isEditMode"
@@ -94,13 +97,92 @@
             style="--editor-stagger: 2"
           />
           <div v-if="!isEditMode">
-            <RecipePageScale v-model="scale" :recipe="recipe" />
+            <RecipeCookingLessons
+              v-if="isOwnGroup"
+              :slug="recipe.slug"
+              :refresh-key="lessonsKey"
+            />
+            <RecipePageScale
+              v-if="!useTabs"
+              v-model="scale"
+              :recipe="recipe"
+            />
           </div>
+
+          <!-- Phone: Ingredients / Steps / Nutrition as a segmented switcher -->
+          <template v-if="useTabs">
+            <div
+              ref="segBar"
+              class="recipe-seg"
+              role="tablist"
+              aria-label="Recipe sections"
+            >
+              <span
+                class="recipe-seg__pill"
+                :style="segPillStyle"
+                aria-hidden="true"
+              />
+              <button
+                v-for="tab in tabs"
+                :id="`recipe-tab-${tab.key}`"
+                :key="tab.key"
+                type="button"
+                role="tab"
+                class="recipe-seg__tab"
+                :class="{ 'recipe-seg__tab--on': activeTab === tab.key }"
+                :aria-selected="activeTab === tab.key"
+                :aria-controls="`recipe-panel-${tab.key}`"
+                @click="activeTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <Transition :name="segTransition">
+              <div
+                v-show="activeTab === 'ingredients'"
+                id="recipe-panel-ingredients"
+                role="tabpanel"
+                aria-labelledby="recipe-tab-ingredients"
+              >
+                <!-- Scaling only changes the ingredients, so its control lives with them -->
+                <RecipePageScale v-model="scale" :recipe="recipe" />
+                <RecipePageIngredientToolsView :recipe="recipe" :scale="scale" />
+              </div>
+            </Transition>
+            <Transition :name="segTransition">
+              <div
+                v-show="activeTab === 'steps'"
+                id="recipe-panel-steps"
+                role="tabpanel"
+                aria-labelledby="recipe-tab-steps"
+              >
+                <RecipePageInstructions
+                  v-model="recipe.recipeInstructions"
+                  v-model:assets="recipe.assets"
+                  :recipe="recipe"
+                  :scale="scale"
+                />
+              </div>
+            </Transition>
+            <Transition :name="segTransition">
+              <div
+                v-if="showNutritionTab"
+                v-show="activeTab === 'nutrition'"
+                id="recipe-panel-nutrition"
+                role="tabpanel"
+                aria-labelledby="recipe-tab-nutrition"
+              >
+                <RecipeNutritionPanel v-model="recipe" class="mt-0" />
+              </div>
+            </Transition>
+            <RecipePageOrganizers v-model="recipe" hide-nutrition @item-selected="chipClicked" />
+            <RecipeNotes v-model="recipe.notes" :edit="false" />
+          </template>
 
           <!--
             This section contains the 2 column layout for the recipe steps and other content.
           -->
-          <v-row>
+          <v-row v-else>
             <!--
               The left column is conditionally rendered based on cook mode.
             -->
@@ -162,6 +244,12 @@
       <!-- the calc is to account for the toolbar a more dynamic solution could be needed  -->
       <v-row style="height: 100%" no-gutters class="overflow-hidden">
         <v-col cols="12" sm="5" class="overflow-y-auto pl-4 pr-3 py-2" style="height: 100%">
+          <RecipeCookingLessons
+            v-if="isOwnGroup && isCookMode"
+            :slug="recipe.slug"
+            :refresh-key="lessonsKey"
+            class="mt-2"
+          />
           <div class="d-flex align-center">
             <RecipePageScale v-model="scale" :recipe="recipe" />
           </div>
@@ -195,6 +283,11 @@
     </v-sheet>
     <v-sheet v-show="isCookMode && hasLinkedIngredients">
       <div class="mt-2 px-2 px-md-4">
+        <RecipeCookingLessons
+          v-if="isOwnGroup && isCookMode"
+          :slug="recipe.slug"
+          :refresh-key="lessonsKey"
+        />
         <RecipePageScale v-model="scale" :recipe="recipe" />
       </div>
       <RecipePageInstructions
@@ -247,6 +340,7 @@ import RecipePageParseDialog from "./RecipePageParts/RecipePageParseDialog.vue";
 import RecipePageScale from "./RecipePageParts/RecipePageScale.vue";
 import RecipePageInfoEditor from "./RecipePageParts/RecipePageInfoEditor.vue";
 import RecipePageComments from "./RecipePageParts/RecipePageComments.vue";
+import RecipeCookingLessons from "./RecipePageParts/RecipeCookingLessons.vue";
 import RecipePrintContainer from "~/components/Domain/Recipe/RecipePrintContainer.vue";
 import {
   clearPageState,
@@ -260,12 +354,14 @@ import { useUserApi } from "~/composables/api";
 import { deepCopy } from "~/composables/use-utils";
 import RecipeEditorSteps from "./RecipePageParts/RecipeEditorSteps.vue";
 import RecipeNotes from "~/components/Domain/Recipe/RecipeNotes.vue";
+import RecipeNutritionPanel from "~/components/Domain/Recipe/RecipeNutritionPanel.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useNavigationWarning } from "~/composables/use-navigation-warning";
 
 const recipe = defineModel<NoUndefinedField<Recipe>>({ required: true });
 
 const display = useDisplay();
+const i18n = useI18n();
 const auth = useMealieAuth();
 const route = useRoute();
 const { isOwnGroup } = useLoggedInState();
@@ -330,6 +426,15 @@ function syncImageSnapshot() {
     isDirty.value = hasUnsavedChanges();
   }
 }
+
+// View-mode image changes ("Take a photo", AI picker, "Use as cover photo")
+// are already saved server-side; mirror the new version into the page.
+function onViewImageUpdated(image: string) {
+  recipe.value.image = image;
+  syncImageSnapshot();
+}
+
+const lessonsKey = ref(0);
 
 function restoreOriginalRecipe() {
   if (originalRecipe.value) {
@@ -477,18 +582,59 @@ async function deleteRecipe() {
 /** =============================================================
  * View Preferences
  */
+
+/** Phone and small tablet: photo-first hero, pills and a segmented switcher. */
+const compact = computed(() => display.smAndDown.value);
+
 const landscape = computed(() => {
   const preferLandscape = recipe.value.settings?.landscapeView;
-  const smallScreen = !display.smAndUp.value;
 
   if (preferLandscape) {
     return true;
   }
-  else if (smallScreen) {
+  else if (compact.value) {
     return true;
   }
 
   return false;
+});
+
+type RecipeTab = "ingredients" | "steps" | "nutrition";
+const activeTab = ref<RecipeTab>("ingredients");
+const useTabs = computed(() => compact.value && !isEditMode.value && !isCookMode.value);
+const segBar = ref<HTMLElement | null>(null);
+const { style: segPillStyle } = useSlidingIndicator(segBar, ".recipe-seg__tab--on", () => [activeTab.value, useTabs.value]);
+
+// The new section slides in from the side of the tab you moved towards.
+const tabOrder: RecipeTab[] = ["ingredients", "steps", "nutrition"];
+const segTransition = ref("recipe-seg-next");
+watch(activeTab, (to, from) => {
+  segTransition.value = tabOrder.indexOf(to) >= tabOrder.indexOf(from) ? "recipe-seg-next" : "recipe-seg-prev";
+}, { flush: "sync" });
+
+// Mirrors when the nutrition panel has something to show (values, or an estimate to offer).
+const showNutritionTab = computed(() => {
+  const nutrition = recipe.value.nutrition || {};
+  const hasValues = !!recipe.value.settings?.showNutrition
+    && Object.values(nutrition).some(v => v !== null && v !== undefined && String(v).trim() !== "");
+  return hasValues || (isOwnGroup.value && recipe.value.recipeIngredient.length > 0);
+});
+
+const tabs = computed(() => {
+  const list: { key: RecipeTab; label: string }[] = [
+    { key: "ingredients", label: i18n.t("recipe.ingredients") },
+    { key: "steps", label: "Steps" },
+  ];
+  if (showNutritionTab.value) {
+    list.push({ key: "nutrition", label: i18n.t("recipe.nutrition") });
+  }
+  return list;
+});
+
+watch(showNutritionTab, (show) => {
+  if (!show && activeTab.value === "nutrition") {
+    activeTab.value = "ingredients";
+  }
 });
 
 /** =============================================================
@@ -507,6 +653,86 @@ const scale = ref(1);
 // expose to template
 // (all variables used in template are top-level in <script setup>)
 </script>
+
+<style scoped>
+.recipe-seg {
+  position: relative;
+  display: flex;
+  margin: 16px 0 12px;
+  padding: 4px;
+  border-radius: 20px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+}
+
+.recipe-seg__pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 16px;
+  background: rgba(var(--v-theme-on-surface), 0.14);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  transition:
+    transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1),
+    width 0.38s cubic-bezier(0.3, 1.2, 0.4, 1),
+    opacity 0.2s ease;
+}
+
+.recipe-seg__tab {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  cursor: pointer;
+  transition: color 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.recipe-seg__tab--on {
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* Only the arriving section animates; the old one leaves at once so the page doesn't jump. */
+.recipe-seg-next-enter-active,
+.recipe-seg-prev-enter-active {
+  transition:
+    opacity 0.26s ease,
+    transform 0.32s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.recipe-seg-next-leave-active,
+.recipe-seg-prev-leave-active {
+  display: none;
+}
+.recipe-seg-next-enter-from {
+  opacity: 0;
+  transform: translateX(24px);
+}
+.recipe-seg-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recipe-seg__pill,
+  .recipe-seg-next-enter-active,
+  .recipe-seg-prev-enter-active {
+    transition: none;
+  }
+}
+
+.recipe-seg__tab:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+</style>
 
 <style lang="css">
 .flip-list-move {

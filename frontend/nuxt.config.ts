@@ -44,7 +44,7 @@ export default defineNuxtConfig({
             "https://raw.githubusercontent.com/mealie-recipes/mealie/9571816ac4eed5beacfc0abf6c03eff1427fd0eb/frontend/static/icons/android-chrome-512x512.png",
         },
         { charset: "utf-8" },
-        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
         {
           name: "description",
           content: "Mealie is a recipe management app for your kitchen.",
@@ -57,6 +57,8 @@ export default defineNuxtConfig({
         },
       ],
       link: [
+        { rel: "icon", type: "image/svg+xml", href: "/icons/broc-star.svg" },
+        { rel: "icon", type: "image/png", sizes: "32x32", href: "/icons/favicon-32x32.png" },
         { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
         { rel: "shortcut icon", type: "image/png", href: "/icons/icon-x64.png" },
         { rel: "apple-touch-icon", type: "image/png", href: "/icons/apple-touch-icon.png" },
@@ -65,14 +67,12 @@ export default defineNuxtConfig({
       ],
     },
 
-    /* viewTransition: {
-      name: "layout",
-      mode: "out-in",
-    }, */
-    viewTransition: true,
+    // Page changes animate the live page (assets/transitions.css), not View Transition
+    // snapshots: snapshots can't keep the glass header and tab bar blurred.
+    pageTransition: { name: "nav-fade", mode: "out-in" },
   },
 
-  css: ["~/assets/main.css", "~/assets/style-overrides.scss", "~/assets/editor.css"],
+  css: ["~/assets/main.css", "~/assets/style-overrides.scss", "~/assets/editor.css", "~/assets/glass.css", "~/assets/transitions.css"],
 
   runtimeConfig: {
     sessionPassword: process.env.SESSION_PASSWORD || "password-with-at-least-32-characters",

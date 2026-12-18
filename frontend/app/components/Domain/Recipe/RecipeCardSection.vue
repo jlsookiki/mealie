@@ -87,7 +87,7 @@
         </v-list>
       </v-menu>
       <ContextMenu
-        v-if="!$vuetify.display.smAndDown"
+        v-if="!$vuetify.display.smAndDown && !photoGrid"
         :items="[
           {
             title: $t('general.toggle-view'),
@@ -123,7 +123,30 @@
         </v-btn>
       </div>
       <div class="mt-2">
-        <v-row v-if="!useMobileCards">
+        <v-row
+          v-if="photoGrid"
+          class="recipe-photo-grid"
+        >
+          <v-col
+            v-for="recipe in recipes"
+            :key="recipe.id!"
+            cols="6"
+            sm="4"
+            lg="3"
+            xxl="2"
+          >
+            <RecipeCard
+              variant="photo"
+              :chip="photoChip(recipe)"
+              :name="recipe.name!"
+              :slug="recipe.slug!"
+              :rating="recipe.rating!"
+              :image="recipe.image!"
+              :recipe-id="recipe.id!"
+            />
+          </v-col>
+        </v-row>
+        <v-row v-else-if="!useMobileCards">
           <v-col
             v-for="recipe in recipes"
             :key="recipe.id!"
@@ -186,6 +209,7 @@ import RecipeCard from "./RecipeCard.vue";
 import RecipeCardMobile from "./RecipeCardMobile.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useLazyRecipes } from "~/composables/recipes";
+import { madeAgo } from "~/composables/recipes/made-ago";
 import type { Recipe } from "~/lib/api/types/recipe";
 import { useUserSortPreferences } from "~/composables/use-users/preferences";
 import type { RecipeSearchQuery } from "~/lib/api/user/recipes/recipe";
@@ -201,6 +225,8 @@ interface Props {
   singleColumn?: boolean;
   recipes?: Recipe[];
   query?: RecipeSearchQuery | null;
+  /** Image-led two-column-on-phone grid instead of the list/card toggle. */
+  photoGrid?: boolean;
 }
 const props = withDefaults(defineProps<Props>(), {
   disableToolbar: false,
@@ -210,6 +236,7 @@ const props = withDefaults(defineProps<Props>(), {
   singleColumn: false,
   recipes: () => [],
   query: null,
+  photoGrid: false,
 });
 
 const emit = defineEmits<{
@@ -218,6 +245,11 @@ const emit = defineEmits<{
 }>();
 
 const display = useDisplay();
+
+/** Photo-grid label: when it was last made, else its first category. */
+function photoChip(recipe: Recipe) {
+  return madeAgo(recipe.lastMade) || recipe.recipeCategory?.[0]?.name || null;
+}
 const preferences = useUserSortPreferences();
 
 const EVENTS = {
@@ -473,5 +505,14 @@ function toggleMobileCards() {
 <style>
 .transparent {
   opacity: 1;
+}
+
+@media (max-width: 599px) {
+  .recipe-photo-grid {
+    margin: -6px;
+  }
+  .recipe-photo-grid > .v-col {
+    padding: 6px;
+  }
 }
 </style>

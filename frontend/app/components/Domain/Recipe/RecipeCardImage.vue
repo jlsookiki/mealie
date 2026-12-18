@@ -12,23 +12,20 @@
   >
     <slot />
   </v-img>
-  <div
+  <RecipeImageFallback
     v-else
-    class="icon-slot"
+    :name="name"
+    :seed="slug || recipeId"
+    :height="height"
+    class="recipe-card-image__fallback"
     @click="$emit('click')"
   >
-    <v-icon
-      color="primary"
-      class="icon-position"
-      :size="iconSize"
-    >
-      {{ $globals.icons.primary }}
-    </v-icon>
     <slot />
-  </div>
+  </RecipeImageFallback>
 </template>
 
 <script setup lang="ts">
+import RecipeImageFallback from "./RecipeImageFallback.vue";
 import { useStaticRoutes } from "~/composables/api";
 
 interface Props {
@@ -37,7 +34,9 @@ interface Props {
   large?: boolean | null;
   iconSize?: number | string;
   slug?: string | null;
+  name?: string | null;
   recipeId: string;
+  /** null or "" means the recipe has no image; undefined means unknown (try loading). */
   imageVersion?: string | null;
   height?: number | string;
 }
@@ -47,7 +46,8 @@ const props = withDefaults(defineProps<Props>(), {
   large: null,
   iconSize: 100,
   slug: null,
-  imageVersion: null,
+  name: null,
+  imageVersion: undefined,
   height: "100%",
 });
 
@@ -57,7 +57,9 @@ defineEmits<{
 
 const { recipeImage, recipeSmallImage, recipeTinyImage } = useStaticRoutes();
 
-const fallBackImage = ref(false);
+// Skip the 404 round-trip when the recipe is known to have no image.
+const hasNoImage = () => props.imageVersion === null || props.imageVersion === "";
+const fallBackImage = ref(hasNoImage());
 const imageSize = computed(() => {
   if (props.tiny) return "tiny";
   if (props.small) return "small";
@@ -66,9 +68,9 @@ const imageSize = computed(() => {
 });
 
 watch(
-  () => props.recipeId,
+  () => [props.recipeId, props.imageVersion],
   () => {
-    fallBackImage.value = false;
+    fallBackImage.value = hasNoImage();
   },
 );
 
@@ -85,21 +87,9 @@ function getImage(recipeId: string) {
 </script>
 
 <style scoped>
-.icon-slot {
-  position: relative;
-}
-
-.icon-slot > div {
+.recipe-card-image__fallback > :deep(div) {
   top: 0;
   position: absolute;
   z-index: 1;
-}
-
-.icon-position {
-  opacity: 0.8;
-  display: flex !important;
-  position: relative;
-  margin-left: auto !important;
-  margin-right: auto !important;
 }
 </style>
