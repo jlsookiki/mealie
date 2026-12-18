@@ -158,6 +158,8 @@ async def _generate_pollinations(prompt: str, token: str, model: str, fallback: 
     if resp.status_code == 402 and fallback and fallback != model:
         resp = await _pollinations_request(prompt, token, fallback, seed)
     if not _is_image(resp):
+        if resp.status_code == 402:
+            raise HTTPException(402, "The photo service is out of credit. Top up Pollinations, then try again.")
         raise HTTPException(502, f"Pollinations error {resp.status_code}: {resp.text[:200]}")
     ext = resp.headers["content-type"].split("/")[-1].split(";")[0] or "jpeg"
     return resp.content, ext
