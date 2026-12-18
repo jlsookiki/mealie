@@ -6,8 +6,8 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 from fastapi import Depends, FastAPI, Response
-from fastapi.responses import RedirectResponse
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from slugify import slugify
 from sqlalchemy.orm.session import Session

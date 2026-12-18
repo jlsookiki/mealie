@@ -97,8 +97,8 @@ const cookbooks = computed(() => {
 const dailySeed = new Date().toISOString().slice(0, 10);
 
 async function loadCookbookRows() {
-  cookbookRows.value = cookbooks.value
-    .filter(c => c.slug)
+  const withSlugs = cookbooks.value.filter(c => c.slug);
+  cookbookRows.value = withSlugs
     .map(c => reactive<ShelfRow>({
       key: `cookbook-${c.id}`,
       title: c.name,
@@ -109,7 +109,7 @@ async function loadCookbookRows() {
     }));
 
   await Promise.all(cookbookRows.value.map(async (row, i) => {
-    const slug = cookbooks.value[i]?.slug || "";
+    const slug = withSlugs[i]?.slug || "";
     row.recipes = await fetchMore(1, ROW_SIZE, "random", "desc", null, { cookbook: slug, _searchSeed: dailySeed });
     row.loading = false;
   }));
