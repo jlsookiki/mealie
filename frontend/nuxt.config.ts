@@ -67,11 +67,9 @@ export default defineNuxtConfig({
       ],
     },
 
-    /* viewTransition: {
-      name: "layout",
-      mode: "out-in",
-    }, */
-    viewTransition: true,
+    // Page changes animate the live page (assets/transitions.css), not View Transition
+    // snapshots: snapshots can't keep the glass header and tab bar blurred.
+    pageTransition: { name: "nav-fade", mode: "out-in" },
   },
 
   css: ["~/assets/main.css", "~/assets/style-overrides.scss", "~/assets/editor.css", "~/assets/glass.css", "~/assets/transitions.css"],

@@ -91,7 +91,7 @@ export function installRecipeSheet(router: Router) {
         || (!!sheet.value && to.path === sheet.value.route.path)
         || (!!marker && marker.sheet === to.fullPath && isRecipePath(to.path));
     if (isSheetNavigation) {
-      to.meta.viewTransition = false;
+      to.meta.pageTransition = false;
       to.meta.scrollToTop = false;
     }
   });

@@ -58,7 +58,7 @@ describe("recipe sheet routing", () => {
     expect(recipeSheetState.value?.background.fullPath).toBe("/g/home?tags=1");
     expect(recipeSheetState.value?.route.fullPath).toBe("/g/home/r/pasta");
     expect(meta.scrollToTop).toBe(false);
-    expect(meta.viewTransition).toBe(false);
+    expect(meta.pageTransition).toBe(false);
   });
 
   test("a query change inside the sheet keeps it open", async () => {
