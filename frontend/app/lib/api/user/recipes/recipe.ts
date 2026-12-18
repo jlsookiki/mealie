@@ -90,6 +90,28 @@ export type RecipeSearchQuery = {
   _searchSeed?: string;
 };
 
+export interface GenerateImageOptions {
+  style?: string | null;
+  provider?: string | null;
+  /** What the finished dish looks like, in the user's words. */
+  visual?: string | null;
+  count?: number;
+  apply?: boolean;
+}
+
+export interface GeneratedImageCandidate {
+  id: string;
+  /** data:image/...;base64 URL, ready for an <img src>. */
+  dataUrl: string;
+}
+
+export interface GenerateImageResponse {
+  image: string | null;
+  provider: string;
+  prompt: string;
+  candidates: GeneratedImageCandidate[];
+}
+
 export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
   baseRoute: string = routes.recipesBase;
   itemRoute = routes.recipesRecipeSlug;
@@ -240,10 +262,27 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
     return await this.requests.post<ParsedIngredient>(routes.recipesParseIngredient, { parser, ingredient });
   }
 
-  async generateImage(slug: string, style = "") {
-    return await this.requests.post<{ image: string; provider: string; prompt: string }>(
+  /** Generates one AI cover photo and saves it as the recipe image. */
+  async generateImage(slug: string, options: Omit<GenerateImageOptions, "count" | "apply"> = {}) {
+    return await this.requests.post<GenerateImageResponse>(
       `${prefix}/fork/recipes/${slug}/generate-image`,
-      { style: style || null },
+      { ...options, apply: true },
+    );
+  }
+
+  /** Generates `count` AI photo candidates without saving any of them. */
+  async generateImageCandidates(slug: string, options: Omit<GenerateImageOptions, "apply"> = {}) {
+    return await this.requests.post<GenerateImageResponse>(
+      `${prefix}/fork/recipes/${slug}/generate-image`,
+      { count: 3, ...options, apply: false },
+    );
+  }
+
+  /** Saves a previously generated candidate as the recipe image. */
+  async applyImageCandidate(slug: string, candidateId: string) {
+    return await this.requests.post<{ image: string }, Record<string, never>>(
+      `${prefix}/fork/recipes/${slug}/image-candidates/${candidateId}/apply`,
+      {},
     );
   }
 

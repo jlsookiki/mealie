@@ -4,6 +4,7 @@
       <RecipePageInfoCardImage
         v-if="landscape"
         :recipe="recipe"
+        @image-updated="$emit('image-updated', $event)"
       />
       <v-card
         :width="landscape ? '100%' : '50%'"
@@ -21,12 +22,26 @@
               :recipe-id="recipe.id"
               :slug="recipe.slug"
             />
+            <RecipeLastMade
+              v-if="isOwnGroup"
+              :recipe="recipe"
+              :can-set-cover="canEdit"
+              class="mt-3 mb-1"
+              @image-updated="$emit('image-updated', $event)"
+              @event-created="$emit('made-it')"
+            />
           </div>
           <v-divider class="my-2" />
           <SafeMarkdown :source="recipe.description" class="my-3" />
           <v-divider v-if="recipe.description" />
-          <v-container class="d-flex flex-row flex-wrap justify-center">
-            <div class="mx-6">
+          <v-container
+            v-if="recipe.recipeYieldQuantity || recipe.recipeYield || recipe.prepTime || recipe.totalTime || recipe.performTime"
+            class="d-flex flex-row flex-wrap justify-center"
+          >
+            <div
+              v-if="recipe.recipeYieldQuantity || recipe.recipeYield"
+              class="mx-6"
+            >
               <v-row no-gutters>
                 <v-col
                   v-if="recipe.recipeYieldQuantity || recipe.recipeYield"
@@ -37,18 +52,6 @@
                     :yield-quantity="recipe.recipeYieldQuantity"
                     :yield-text="recipe.recipeYield"
                     :scale="recipeScale"
-                    class="mb-4"
-                  />
-                </v-col>
-              </v-row>
-              <v-row no-gutters>
-                <v-col
-                  cols="12"
-                  class="d-flex flex-wrap justify-center"
-                >
-                  <RecipeLastMade
-                    v-if="isOwnGroup"
-                    :recipe="recipe"
                     class="mb-4"
                   />
                 </v-col>
@@ -71,6 +74,7 @@
         :recipe="recipe"
         max-width="50%"
         class="my-auto"
+        @image-updated="$emit('image-updated', $event)"
       />
     </div>
   </div>
@@ -90,11 +94,18 @@ interface Props {
   recipe: NoUndefinedField<Recipe>;
   recipeScale?: number;
   landscape: boolean;
+  canEdit?: boolean;
 }
 
 withDefaults(defineProps<Props>(), {
   recipeScale: 1,
+  canEdit: false,
 });
+
+defineEmits<{
+  "image-updated": [image: string];
+  "made-it": [];
+}>();
 
 const { isOwnGroup } = useLoggedInState();
 </script>

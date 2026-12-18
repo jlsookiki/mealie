@@ -47,6 +47,13 @@
       </v-card>
     </v-dialog>
 
+    <RecipeImagePickerDialog
+      v-model="pickerOpen"
+      :slug="recipe.slug"
+      :recipe-name="recipe.name"
+      @applied="onGeneratedApplied"
+    />
+
     <DropZone
       class="recipe-hero__zone"
       @drop="onDropFiles"
@@ -112,6 +119,19 @@
               :icon="mdiLinkVariant"
             />
             URL
+          </v-btn>
+          <v-btn
+            size="small"
+            variant="elevated"
+            rounded="lg"
+            class="recipe-hero__action"
+            @click="pickerOpen = true"
+          >
+            <v-icon
+              start
+              :icon="mdiCreation"
+            />
+            Generate
           </v-btn>
           <v-btn
             size="small"
@@ -190,14 +210,13 @@
                 variant="tonal"
                 color="primary"
                 rounded="lg"
-                :loading="generating"
-                @click.stop="generateImage"
+                @click.stop="pickerOpen = true"
               >
                 <v-icon
                   start
                   :icon="mdiCreation"
                 />
-                Generate
+                Generate options
               </v-btn>
             </div>
           </div>
@@ -247,6 +266,7 @@ import {
   mdiLinkVariant,
   mdiUpload,
 } from "@mdi/js";
+import RecipeImagePickerDialog from "~/components/Domain/Recipe/RecipeImagePickerDialog.vue";
 import { usePageState } from "~/composables/recipe-page/shared-state";
 import { useStaticRoutes, useUserApi } from "~/composables/api";
 import { alert } from "~/composables/use-toast";
@@ -261,7 +281,7 @@ const { recipeImage } = useStaticRoutes();
 const { imageKey } = usePageState(recipe.value.slug);
 
 const uploading = ref(false);
-const generating = ref(false);
+const pickerOpen = ref(false);
 const urlOpen = ref(false);
 const url = ref("");
 const cropDialog = ref(false);
@@ -341,26 +361,11 @@ function onDropFiles(files: File[]) {
   }
 }
 
-async function generateImage() {
-  if (!recipe.value.slug || generating.value) {
-    return;
-  }
-  generating.value = true;
-  try {
-    const { data, error } = await api.recipes.generateImage(recipe.value.slug);
-    if (error || !data) {
-      alert.error("Couldn't generate a photo — is an image provider configured?");
-      return;
-    }
-    recipe.value.image = data.image;
-    imageFailed.value = false;
-    imageKey.value++;
-    emit("image-updated");
-    alert.success("Cover photo generated");
-  }
-  finally {
-    generating.value = false;
-  }
+function onGeneratedApplied(image: string) {
+  recipe.value.image = image;
+  imageFailed.value = false;
+  imageKey.value++;
+  emit("image-updated");
 }
 </script>
 

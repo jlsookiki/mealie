@@ -3,6 +3,7 @@
     fluid
     class="px-0"
   >
+    <RecipeShelves v-if="!isFiltering" />
     <RecipeExplorerPageSearch
       ref="searchComponent"
       @ready="onSearchReady"
@@ -17,6 +18,7 @@
         :recipes="recipes"
         :query="searchQuery"
         disable-sort
+        photo-grid
         @item-selected="onItemSelected"
         @replace-recipes="replaceRecipes"
         @append-recipes="appendRecipes"
@@ -27,6 +29,7 @@
 
 <script setup lang="ts">
 import RecipeExplorerPageSearch from "./RecipeExplorerPageParts/RecipeExplorerPageSearch.vue";
+import RecipeShelves from "./RecipeExplorerPageParts/RecipeShelves.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import RecipeCardSection from "~/components/Domain/Recipe/RecipeCardSection.vue";
 import { useLazyRecipes } from "~/composables/recipes";
@@ -45,6 +48,16 @@ const searchComponent = ref<InstanceType<typeof RecipeExplorerPageSearch>>();
 const searchQuery = computed(() => {
   return searchComponent.value?.passedQueryWithSeed || {};
 });
+
+// Browsing shelves only make sense on the unfiltered home page; once the user
+// searches or filters, get out of the way of the results.
+const FILTER_PARAMS = ["search", "categories", "foods", "tags", "tools", "households"];
+const isFiltering = computed(() =>
+  FILTER_PARAMS.some((key) => {
+    const value = route.query[key];
+    return Array.isArray(value) ? value.length > 0 : !!value;
+  }),
+);
 
 function onSearchReady() {
   ready.value = true;

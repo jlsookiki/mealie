@@ -22,6 +22,7 @@
             tiny
             :icon-size="100"
             :slug="slug"
+            :name="name"
             :recipe-id="recipeId"
             :image-version="image"
             :height="height"
@@ -44,6 +45,7 @@
                 tiny
                 :icon-size="100"
                 :slug="slug"
+                :name="name"
                 :recipe-id="recipeId"
                 :image-version="image"
                 width="125"

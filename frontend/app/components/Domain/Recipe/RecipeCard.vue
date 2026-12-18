@@ -7,7 +7,7 @@
     >
       <v-card
         v-bind="hoverProps"
-        :class="['recipe-card', { 'on-hover': isHovering }]"
+        :class="['recipe-card', { 'on-hover': isHovering, 'recipe-card--photo': isPhoto }]"
         :style="{ cursor }"
         :elevation="isHovering ? 12 : 2"
         :to="recipeRoute"
@@ -17,8 +17,9 @@
           <RecipeCardImage
             small
             :icon-size="imageHeight"
-            :height="imageHeight"
+            :height="isPhoto ? '100%' : imageHeight"
             :slug="slug"
+            :name="name"
             :recipe-id="recipeId"
             :image-version="image"
           />
@@ -29,7 +30,10 @@
         </v-card-title>
 
         <!-- Always rendered (even when empty) so every card is the same height -->
-        <div class="recipe-card__desc px-4 pt-1">
+        <div
+          v-if="!isPhoto"
+          class="recipe-card__desc px-4 pt-1"
+        >
           <SafeMarkdown
             v-if="description"
             :source="description"
@@ -54,7 +58,10 @@
               :recipe-id="recipeId"
             />
             <v-spacer />
-            <div class="recipe-card__chips">
+            <div
+              v-if="!isPhoto"
+              class="recipe-card__chips"
+            >
               <RecipeChips
                 :truncate="true"
                 :items="tags"
@@ -112,6 +119,8 @@ interface Props {
   tags?: Array<any>;
   recipeId: string;
   imageHeight?: number;
+  /** "photo": image-led card with no description or tag chips, for dense browsing grids. */
+  variant?: "default" | "photo";
 }
 const props = withDefaults(defineProps<Props>(), {
   description: null,
@@ -120,6 +129,7 @@ const props = withDefaults(defineProps<Props>(), {
   image: "abc123",
   tags: () => [],
   imageHeight: 200,
+  variant: "default",
 });
 
 defineEmits<{
@@ -137,6 +147,7 @@ const recipeRoute = computed<string>(() => {
   return showRecipeContent.value ? `/g/${groupSlug.value}/r/${props.slug}` : "";
 });
 const cursor = computed(() => showRecipeContent.value ? "pointer" : "auto");
+const isPhoto = computed(() => props.variant === "photo");
 </script>
 
 <style scoped>
@@ -209,5 +220,32 @@ const cursor = computed(() => showRecipeContent.value ? "pointer" : "auto");
 }
 .recipe-card__chips :deep(.v-chip) {
   flex-shrink: 0;
+}
+
+/* Photo variant: the image leads, everything else stays quiet */
+.recipe-card--photo .recipe-card__media {
+  aspect-ratio: 4 / 3;
+}
+.recipe-card--photo .recipe-card__media :deep(.v-img) {
+  height: 100%;
+}
+.recipe-card--photo .recipe-card__title {
+  font-size: 1.05rem;
+  padding-top: 10px !important;
+  height: calc(2 * 1.25em + 10px);
+}
+.recipe-card--photo .recipe-card__actions {
+  height: 44px;
+  padding-top: 0;
+}
+@media (max-width: 599px) {
+  .recipe-card--photo .recipe-card__title {
+    font-size: 0.95rem;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  .recipe-card--photo .recipe-card__actions :deep(.rating-display) {
+    display: none;
+  }
 }
 </style>

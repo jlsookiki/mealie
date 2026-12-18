@@ -36,6 +36,8 @@
           @save="saveRecipe"
           @delete="deleteRecipe"
           @close="closeEditor"
+          @image-updated="onViewImageUpdated"
+          @made-it="lessonsKey++"
         />
         <RecipePageEditorBar
           v-if="isEditMode"
@@ -94,6 +96,11 @@
             style="--editor-stagger: 2"
           />
           <div v-if="!isEditMode">
+            <RecipeCookingLessons
+              v-if="isOwnGroup"
+              :slug="recipe.slug"
+              :refresh-key="lessonsKey"
+            />
             <RecipePageScale v-model="scale" :recipe="recipe" />
           </div>
 
@@ -162,6 +169,12 @@
       <!-- the calc is to account for the toolbar a more dynamic solution could be needed  -->
       <v-row style="height: 100%" no-gutters class="overflow-hidden">
         <v-col cols="12" sm="5" class="overflow-y-auto pl-4 pr-3 py-2" style="height: 100%">
+          <RecipeCookingLessons
+            v-if="isOwnGroup && isCookMode"
+            :slug="recipe.slug"
+            :refresh-key="lessonsKey"
+            class="mt-2"
+          />
           <div class="d-flex align-center">
             <RecipePageScale v-model="scale" :recipe="recipe" />
           </div>
@@ -195,6 +208,11 @@
     </v-sheet>
     <v-sheet v-show="isCookMode && hasLinkedIngredients">
       <div class="mt-2 px-2 px-md-4">
+        <RecipeCookingLessons
+          v-if="isOwnGroup && isCookMode"
+          :slug="recipe.slug"
+          :refresh-key="lessonsKey"
+        />
         <RecipePageScale v-model="scale" :recipe="recipe" />
       </div>
       <RecipePageInstructions
@@ -247,6 +265,7 @@ import RecipePageParseDialog from "./RecipePageParts/RecipePageParseDialog.vue";
 import RecipePageScale from "./RecipePageParts/RecipePageScale.vue";
 import RecipePageInfoEditor from "./RecipePageParts/RecipePageInfoEditor.vue";
 import RecipePageComments from "./RecipePageParts/RecipePageComments.vue";
+import RecipeCookingLessons from "./RecipePageParts/RecipeCookingLessons.vue";
 import RecipePrintContainer from "~/components/Domain/Recipe/RecipePrintContainer.vue";
 import {
   clearPageState,
@@ -330,6 +349,15 @@ function syncImageSnapshot() {
     isDirty.value = hasUnsavedChanges();
   }
 }
+
+// View-mode image changes ("Take a photo", AI picker, "Use as cover photo")
+// are already saved server-side; mirror the new version into the page.
+function onViewImageUpdated(image: string) {
+  recipe.value.image = image;
+  syncImageSnapshot();
+}
+
+const lessonsKey = ref(0);
 
 function restoreOriginalRecipe() {
   if (originalRecipe.value) {

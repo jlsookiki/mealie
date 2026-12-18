@@ -4,6 +4,9 @@
       :recipe="recipe"
       :recipe-scale="recipeScale"
       :landscape="landscape"
+      :can-edit="canEditRecipe"
+      @image-updated="$emit('image-updated', $event)"
+      @made-it="$emit('made-it')"
     />
     <v-divider />
     <RecipeActionMenu
@@ -47,7 +50,14 @@ const props = withDefaults(defineProps<Props>(), {
   landscape: false,
 });
 
-defineEmits(["save", "delete", "print", "close"]);
+defineEmits<{
+  "save": [];
+  "delete": [];
+  "print": [];
+  "close": [];
+  "image-updated": [image: string];
+  "made-it": [];
+}>();
 
 const { recipeImage } = useStaticRoutes();
 const { imageKey, setMode, toggleEditMode, isEditMode } = usePageState(props.recipe.slug);
